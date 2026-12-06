@@ -27,7 +27,7 @@ O nome e o ícone vêm de um Suzuki Vitara vermelho, o carro que deu origem à a
 ## Funcionalidades
 
 ### 🚙 Carro
-- Vários carros por conta, com ficha completa: marca, modelo, versão, matrícula, ano, cor, combustível, depósito, cilindrada, potência, data da 1.ª matrícula e n.º de quadro.
+- Vários carros por conta, com ficha completa: marca, modelo, versão, matrícula, ano, cor, categoria, combustível, depósito, potência, cilindrada, caixa, tração, portas, lugares, peso, medida dos pneus, óleo do motor, emissões, norma Euro e n.º de quadro. Todos os campos são opcionais.
 - Resumo rápido: quilómetros, consumo médio, gasto total e custo por km.
 - Próximos prazos (inspeção, IUC, seguro e revisão) num só sítio.
 - Dados do seguro: seguradora, apólice, valor e periodicidade de pagamento.
@@ -46,6 +46,7 @@ O nome e o ícone vêm de um Suzuki Vitara vermelho, o carro que deu origem à a
 - Repetição mensal, trimestral, semestral, anual ou de 2 em 2 anos. Ao marcar "Feito", o lembrete passa sozinho para a data seguinte.
 - Datas sugeridas automaticamente:
   - **Inspeção:** ligeiros de passageiros fazem a primeira aos 4 anos, depois de 2 em 2 anos até aos 8, e a partir daí todos os anos.
+    Ligeiros de mercadorias fazem a primeira aos 2 anos e depois todos os anos.
   - **IUC:** paga-se no mês de aniversário da matrícula.
   - **Seguro:** a partir da data do próximo pagamento indicada na ficha do carro.
 - Exportação para o calendário do telemóvel (`.ics`), com alertas 7 dias antes e na véspera.
@@ -64,7 +65,7 @@ Quando se enche o depósito **até cima**, os litros que entram são exatamente 
 
 > **Exemplo:** num depósito de 42 L, se o carro chega à reserva e leva 32 L até encher, então gastou 32 L desde o último atesto. Com 400 km percorridos, o consumo é 32 ÷ 400 × 100 = **8,0 L/100 km**.
 
-- **Abastecimento parcial** (por exemplo, 20 €): fica guardado e os litros contam para o troço seguinte, mas o consumo só é calculado no próximo atesto.
+- **Abastecimento parcial** (por exemplo, 5 L ou 20 €): fica guardado e os litros somam-se ao próximo atesto. Se meteres 5 L e depois atestares com 30 L, o troço conta 35 L sobre todos os km feitos desde o atesto anterior.
 - **Abastecimento esquecido:** a opção "Falta registar o anterior" recomeça o cálculo, para esse troço não estragar a média.
 - **Antes do segundo atesto:** é mostrada uma estimativa (≈) com base em todos os registos.
 

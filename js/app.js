@@ -8,7 +8,7 @@ import * as U from './utils.js';
 // ------------------------------------------------------------------
 let S = load();
 const ui = {
-  tab: localStorage.getItem('vitas:tab') || 'car',
+  tab: 'car', // a app abre sempre no resumo do carro
   showDone: false,
   authMode: 'signup',
   rendered: ''
@@ -22,8 +22,6 @@ const TABS = {
   rem: { title: 'Lembretes', label: 'Lembretes', icon: 'bell' },
   profile: { title: 'Perfil', label: 'Perfil', icon: 'user' }
 };
-if (ui.tab === 'garage') ui.tab = 'profile';
-if (!TABS[ui.tab]) ui.tab = 'car';
 
 const FUEL_TYPES = ['Gasóleo', 'Gasolina 95', 'Gasolina 98', 'GPL'];
 
@@ -54,6 +52,9 @@ const REPEATS = {
   biennial: 'De 2 em 2 anos'
 };
 const REPEAT_MONTHS = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, biennial: 24 };
+const CATEGORIES = { passageiros: 'Ligeiro de passageiros', mercadorias: 'Ligeiro de mercadorias' };
+const GEARBOX = { '': '—', manual: 'Manual', auto: 'Automática' };
+const DRIVE = { '': '—', fwd: 'Dianteira', rwd: 'Traseira', awd: '4x4 / integral' };
 const INS_PAY = { yearly: 'Anual', semiannual: 'Semestral', quarterly: 'Trimestral', monthly: 'Mensal' };
 
 // ------------------------------------------------------------------
@@ -260,6 +261,16 @@ function viewCar(c) {
     kv('Depósito', c.tank ? `${U.num(c.tank, 0)} L` : ''),
     kv('Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''),
     kv('Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''),
+    kv('Caixa', GEARBOX[c.gearbox] && c.gearbox ? GEARBOX[c.gearbox] : ''),
+    kv('Tração', DRIVE[c.drive] && c.drive ? DRIVE[c.drive] : ''),
+    kv('Portas', c.doors),
+    kv('Lugares', c.seats),
+    kv('Peso', c.weight ? `${U.num(c.weight, 0)} kg` : ''),
+    kv('Pneus', U.esc(c.tyres)),
+    kv('Óleo do motor', U.esc(c.oil)),
+    kv('Emissões CO₂', c.co2 ? `${U.num(c.co2, 0)} g/km` : ''),
+    kv('Norma Euro', U.esc(c.euro)),
+    kv('Categoria', c.category === 'mercadorias' ? CATEGORIES.mercadorias : ''),
     kv('Cor', U.esc(c.color)),
     kv('N.º de quadro', c.vin ? `<span class="mono">${U.esc(c.vin)}</span>` : '')
   ].join('');
@@ -361,12 +372,12 @@ function viewFuel(c) {
         ${tile('fuel', '#FF9500')}
         <span class="item-main">
           <b>${U.esc(f.station || 'Abastecimento')}</b>
-          <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ' · parcial'}</small>
+          <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ''}</small>
           <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L</small>
         </span>
         <span class="item-side">
           <b>${U.eur(f.total)}</b>
-          ${seg ? `<em class="pill">${U.num(seg.l100, 1)} L/100</em>` : ''}
+          ${seg ? `<em class="pill">${U.num(seg.l100, 1)} L/100</em>` : f.full ? '' : '<em class="pill gray" title="Os litros contam no próximo atesto">parcial</em>'}
         </span>
       </button>`;
     }).join('')}</div>`).join('');
@@ -571,7 +582,7 @@ function viewProfile() {
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.1</p>`;
+  <p class="foot">Vitas 1.2</p>`;
   return split(a, b);
 }
 
@@ -721,18 +732,28 @@ function carForm(existing) {
         row('Versão', text('version', c.version, 'Ex.: 1.9 TD JLX')) +
         row('Matrícula', text('plate', c.plate, 'AA-00-AA', 'autocapitalize="characters"')) +
         row('Ano', intIn('year', c.year, '1997')) +
-        row('Cor', text('color', c.color, 'Vermelho')),
-        '', 'Identificação'
+        row('Cor', text('color', c.color, 'Vermelho')) +
+        row('1.ª matrícula', date('firstReg', c.firstReg)) +
+        row('Categoria', select('category', CATEGORIES, c.category || 'passageiros')) +
+        row('Km atuais', intIn('initialKm', c.initialKm, '150000')),
+        'A data da 1.ª matrícula e a categoria servem para calcular a inspeção e o mês do IUC.', 'Identificação'
       ) +
       group(
         row('Combustível', select('fuel', objFrom(FUEL_TYPES), c.fuel || 'Gasóleo')) +
         row('Depósito (L)', dec('tank', c.tank, '42')) +
+        row('Potência (cavalos)', intIn('hp', c.hp, '75')) +
         row('Cilindrada (cm³)', intIn('cc', c.cc, '1905')) +
-        row('Potência (cv)', intIn('hp', c.hp, '75')) +
-        row('Km atuais', intIn('initialKm', c.initialKm, '150000')) +
-        row('1.ª matrícula', date('firstReg', c.firstReg)) +
-        row('N.º de quadro', text('vin', c.vin, 'VIN (opcional)', 'autocapitalize="characters"')),
-        'A data da 1.ª matrícula serve para calcular a inspeção e o mês do IUC.', 'Ficha técnica'
+        row('Caixa', select('gearbox', GEARBOX, c.gearbox || '')) +
+        row('Tração', select('drive', DRIVE, c.drive || '')) +
+        row('Portas', intIn('doors', c.doors, '3')) +
+        row('Lugares', intIn('seats', c.seats, '4')) +
+        row('Peso (kg)', intIn('weight', c.weight, '1200')) +
+        row('Pneus', text('tyres', c.tyres, '205/70 R15')) +
+        row('Óleo do motor', text('oil', c.oil, '10W-40')) +
+        row('Emissões CO₂ (g/km)', intIn('co2', c.co2, '—')) +
+        row('Norma Euro', text('euro', c.euro, 'Euro 2')) +
+        row('N.º de quadro', text('vin', c.vin, 'VIN', 'autocapitalize="characters"')),
+        'Tudo opcional: o que não souberes fica em branco.', 'Ficha técnica'
       ) +
       group(
         row('Seguradora', text('insurer', c.insurer, 'Ex.: Fidelidade')) +
@@ -750,7 +771,9 @@ function carForm(existing) {
         name: d.name.trim(), brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
         plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
         fuel: d.fuel, tank: n(d.tank), cc: n(d.cc), hp: n(d.hp), initialKm: n(d.initialKm),
-        firstReg: d.firstReg || null, vin: d.vin.trim().toUpperCase(),
+        firstReg: d.firstReg || null, vin: d.vin.trim().toUpperCase(), category: d.category,
+        gearbox: d.gearbox, drive: d.drive, doors: n(d.doors), seats: n(d.seats), weight: n(d.weight),
+        tyres: d.tyres.trim(), oil: d.oil.trim().toUpperCase(), co2: n(d.co2), euro: d.euro.trim(),
         insurer: d.insurer.trim(), policy: d.policy.trim(), insuranceDate: d.insuranceDate || null,
         insurancePay: d.insurancePay, insuranceCost: n(d.insuranceCost)
       };
@@ -760,10 +783,11 @@ function carForm(existing) {
         S.cars.push(target);
         S.activeCarId = target.id;
         if (form.elements.autoRem?.checked && target.firstReg) {
-          const insp = U.nextInspection(target.firstReg);
+          const insp = U.nextInspection(target.firstReg, undefined, target.category);
           if (insp) {
             const age = (U.fromISO(insp) - U.fromISO(target.firstReg)) / (365.25 * 86400000);
-            S.reminders.push({ id: uid(), carId: target.id, type: 'inspecao', title: '', dueDate: insp, repeat: age >= 8 ? 'yearly' : 'biennial', notes: 'Data estimada pela regra dos ligeiros de passageiros. Confirma no último certificado de inspeção.', done: false });
+            const yearlyFrom = target.category === 'mercadorias' ? 2 : 8;
+            S.reminders.push({ id: uid(), carId: target.id, type: 'inspecao', title: '', dueDate: insp, repeat: age >= yearlyFrom ? 'yearly' : 'biennial', notes: 'Data estimada pela regra dos ligeiros. Confirma no último certificado de inspeção.', done: false });
           }
           const iuc = U.nextIUC(target.firstReg);
           if (iuc) S.reminders.push({ id: uid(), carId: target.id, type: 'iuc', title: '', dueDate: iuc, repeat: 'yearly', notes: 'O IUC paga-se durante o mês de aniversário da matrícula (Portal das Finanças).', done: false });
@@ -911,7 +935,7 @@ function suggestDue(type, carId) {
   if (!c) return '';
   if (type === 'seguro' && c.insuranceDate) return c.insuranceDate;
   if (!c.firstReg) return '';
-  if (type === 'inspecao') return U.nextInspection(c.firstReg) || '';
+  if (type === 'inspecao') return U.nextInspection(c.firstReg, undefined, c.category) || '';
   if (type === 'iuc') return U.nextIUC(c.firstReg) || '';
   return '';
 }
@@ -975,7 +999,7 @@ function markDone(r) {
   const c = carById(r.carId);
   let next = null;
   if (r.type === 'inspecao' && c?.firstReg && r.repeat !== 'none')
-    next = U.nextInspection(c.firstReg, U.toISO(new Date(U.fromISO(r.dueDate).getTime() + 86400000)));
+    next = U.nextInspection(c.firstReg, U.toISO(new Date(U.fromISO(r.dueDate).getTime() + 86400000)), c.category);
   else if (REPEAT_MONTHS[r.repeat]) next = U.addMonths(r.dueDate, REPEAT_MONTHS[r.repeat]);
 
   if (next) {
@@ -1287,7 +1311,6 @@ function goto(tab) {
   if (!TABS[tab]) return;
   ui.tab = tab;
   ui.tabChosen = true;
-  localStorage.setItem('vitas:tab', tab);
   render();
   $('#scroller').scrollTop = 0;
   const main = $('#main');
@@ -1385,6 +1408,28 @@ document.addEventListener('input', (e) => e.target.closest('.row')?.classList.re
     dy = 0;
   });
 })();
+
+// ------------------------------------------------------------------
+// Ecrã inteiro no iPhone
+// ------------------------------------------------------------------
+// Nalgumas versões do iOS, as web apps instaladas calculam mal a altura do
+// ecrã e fica uma faixa preta em baixo. No iPhone instalado usamos a altura
+// real do ecrã e garantimos espaço para a barra de início.
+function fitScreen() {
+  const root = document.documentElement.style;
+  if (/iPhone|iPod/.test(navigator.userAgent) && U.isStandalone()) {
+    const portrait = window.matchMedia('(orientation: portrait)').matches;
+    const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    root.setProperty('--app-h', `${Math.max(full, window.innerHeight)}px`);
+    root.setProperty('--home-ind', portrait ? '20px' : '12px');
+  } else {
+    root.removeProperty('--app-h');
+    root.removeProperty('--home-ind');
+  }
+}
+fitScreen();
+window.addEventListener('resize', fitScreen);
+window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 
 // ------------------------------------------------------------------
 // Arranque

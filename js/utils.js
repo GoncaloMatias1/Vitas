@@ -74,9 +74,11 @@ export const relDays = (n) => {
 // ---------- Regras portuguesas ----------
 // Inspeção (ligeiros de passageiros): 4 anos após a 1.ª matrícula,
 // depois de 2 em 2 anos até aos 8 anos, e a partir daí todos os anos.
-export function nextInspection(firstReg, after = todayISO()) {
+// Ligeiros de mercadorias: 2 anos após a matrícula e depois todos os anos.
+export function nextInspection(firstReg, after = todayISO(), category = 'passageiros') {
   if (!firstReg) return null;
-  for (let n = 4; n < 80; n = n < 8 ? n + 2 : n + 1) {
+  const goods = category === 'mercadorias';
+  for (let n = goods ? 2 : 4; n < 80; n = !goods && n < 8 ? n + 2 : n + 1) {
     const due = addYears(firstReg, n);
     if (due >= after) return due;
   }
