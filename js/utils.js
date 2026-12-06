@@ -1,0 +1,169 @@
+// Funções auxiliares: formatação, datas, cálculos e calendário.
+
+const nf = (d) => new Intl.NumberFormat('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d });
+export const num = (n, d = 1) => (n == null || isNaN(n) ? '—' : nf(d).format(n));
+export const eur = (n) =>
+  n == null || isNaN(n) ? '—' : new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(n);
+export const km = (n) => (n == null || isNaN(n) ? '—' : nf(0).format(n) + ' km');
+
+export const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Lê um número escrito à portuguesa ("1,459") ou à inglesa ("1.459").
+export const parseNum = (v) => {
+  if (v == null) return null;
+  const s = String(v).trim().replace(/\s/g, '').replace(',', '.');
+  if (s === '') return null;
+  const n = Number(s);
+  return isNaN(n) ? null : n;
+};
+
+// ---------- Datas (sempre ISO "AAAA-MM-DD", hora local) ----------
+export const todayISO = () => toISO(new Date());
+export const toISO = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const fromISO = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+export const addYears = (iso, n) => {
+  const d = fromISO(iso);
+  const t = new Date(d.getFullYear() + n, d.getMonth(), d.getDate());
+  if (t.getMonth() !== d.getMonth()) t.setDate(0); // 29 fev
+  return toISO(t);
+};
+export const endOfMonth = (y, m) => toISO(new Date(y, m + 1, 0));
+export const daysUntil = (iso) => Math.round((fromISO(iso) - fromISO(todayISO())) / 86400000);
+
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+export const dateShort = (iso) => {
+  if (!iso) return '—';
+  const d = fromISO(iso);
+  const y = d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${d.getDate()} ${MESES[d.getMonth()]}${y}`;
+};
+export const dateLong = (iso) => {
+  if (!iso) return '—';
+  const d = fromISO(iso);
+  return `${d.getDate()} de ${MESES_LONGOS[d.getMonth()]} de ${d.getFullYear()}`;
+};
+export const monthLabel = (key) => {
+  const [y, m] = key.split('-').map(Number);
+  const now = new Date();
+  return `${MESES_LONGOS[m - 1]}${y === now.getFullYear() ? '' : ' ' + y}`;
+};
+export const monthShort = (key) => MESES[Number(key.split('-')[1]) - 1];
+
+export const relDays = (n) => {
+  if (n === 0) return 'Hoje';
+  if (n === 1) return 'Amanhã';
+  if (n === -1) return 'Ontem';
+  if (n < 0) return `Atrasado ${-n} dias`;
+  if (n < 60) return `Faltam ${n} dias`;
+  const m = Math.round(n / 30.4);
+  return `Faltam ${m} meses`;
+};
+
+// ---------- Regras portuguesas ----------
+// Inspeção (ligeiros de passageiros): 4 anos após a 1.ª matrícula,
+// depois de 2 em 2 anos até aos 8 anos, e a partir daí todos os anos.
+export function nextInspection(firstReg, after = todayISO()) {
+  if (!firstReg) return null;
+  for (let n = 4; n < 80; n = n < 8 ? n + 2 : n + 1) {
+    const due = addYears(firstReg, n);
+    if (due >= after) return due;
+  }
+  return null;
+}
+
+// IUC: paga-se durante o mês de aniversário da matrícula.
+export function nextIUC(firstReg, after = todayISO()) {
+  if (!firstReg) return null;
+  const reg = fromISO(firstReg);
+  const a = fromISO(after);
+  let y = a.getFullYear();
+  let due = endOfMonth(y, reg.getMonth());
+  if (due < after) due = endOfMonth(y + 1, reg.getMonth());
+  return due;
+}
+
+// ---------- Consumos (método de depósito cheio) ----------
+// O consumo só é exato entre dois atestos: soma os litros desde o último
+// depósito cheio e divide pelos km percorridos.
+export function fuelStats(entries) {
+  const s = [...entries].sort((a, b) => a.km - b.km || a.date.localeCompare(b.date));
+  const seg = new Map();
+  let lastFull = -1, totL = 0, totD = 0, totC = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (!s[i].full) continue;
+    if (lastFull >= 0) {
+      let L = 0, C = 0;
+      for (let j = lastFull + 1; j <= i; j++) { L += +s[j].liters || 0; C += +s[j].total || 0; }
+      const d = s[i].km - s[lastFull].km;
+      if (d > 0 && L > 0) {
+        seg.set(s[i].id, { l100: (L / d) * 100, e100: (C / d) * 100, dist: d });
+        totL += L; totD += d; totC += C;
+      }
+    }
+    lastFull = i;
+  }
+  const withSeg = s.filter((e) => seg.has(e.id));
+  const last = withSeg.length ? seg.get(withSeg[withSeg.length - 1].id) : null;
+  const kms = s.map((e) => e.km).filter((n) => n != null);
+  return {
+    seg,
+    series: withSeg.map((e) => ({ date: e.date, v: seg.get(e.id).l100 })),
+    avg: totD ? (totL / totD) * 100 : null,
+    avgCost: totD ? (totC / totD) * 100 : null,
+    last: last ? last.l100 : null,
+    totalSpent: s.reduce((a, e) => a + (+e.total || 0), 0),
+    totalLiters: s.reduce((a, e) => a + (+e.liters || 0), 0),
+    distance: kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0,
+    avgPrice: (() => {
+      const L = s.reduce((a, e) => a + (+e.liters || 0), 0);
+      return L ? s.reduce((a, e) => a + (+e.total || 0), 0) / L : null;
+    })()
+  };
+}
+
+// ---------- Calendário (.ics) ----------
+const icsEsc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+const icsDate = (iso) => iso.replace(/-/g, '');
+
+export function buildICS(events) {
+  const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vitas//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  for (const ev of events) {
+    const end = toISO(new Date(fromISO(ev.date).getTime() + 86400000));
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${ev.id}@vitas`,
+      `DTSTAMP:${now}`,
+      `DTSTART;VALUE=DATE:${icsDate(ev.date)}`,
+      `DTEND;VALUE=DATE:${icsDate(end)}`,
+      `SUMMARY:${icsEsc(ev.title)}`,
+      `DESCRIPTION:${icsEsc(ev.description)}`
+    );
+    if (ev.rrule) lines.push(`RRULE:${ev.rrule}`);
+    // Alertas: 7 dias antes e na véspera, às 9h.
+    lines.push(
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(ev.title)}`, 'TRIGGER:-P6DT15H', 'END:VALARM',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(ev.title)}`, 'TRIGGER:-PT15H', 'END:VALARM',
+      'END:VEVENT'
+    );
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+export const isIOS = () =>
+  /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isStandalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+// Formata matrícula portuguesa: "aa00aa" -> "AA-00-AA"
+export const fmtPlate = (s) => {
+  const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return c.length === 6 ? c.match(/.{2}/g).join('-') : String(s || '').toUpperCase().trim();
+};
