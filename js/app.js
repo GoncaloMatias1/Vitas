@@ -104,6 +104,8 @@ function commit() {
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
 const plate = (p) => (p ? `<span class="plate"><b>P</b><span>${U.esc(p)}</span></span>` : '');
 // Duas colunas lado a lado em ecrãs largos (iPad na horizontal); uma por baixo da outra no telemóvel.
+const carImg = (c, cls) =>
+  `<img src="${c?.photo || 'icons/icon-192.png'}" alt="" class="${cls}${c?.photo ? ' photo' : ''}">`;
 const split = (a, b) => `<div class="split"><div class="pane">${a}</div><div class="pane">${b}</div></div>`;
 
 function emptyState(ic, title, text, action, btn) {
@@ -302,7 +304,9 @@ function viewCar(c) {
 
   const a = `${installBanner()}${backupBanner()}
     <div class="card car-hero">
-      <img src="icons/icon-192.png" alt="" class="car-hero-img">
+      <button class="car-hero-pic" data-action="car-photo" data-id="${c.id}" aria-label="Mudar foto do carro">
+        ${carImg(c, 'car-hero-img')}<span class="cam">${icon('camera')}</span>
+      </button>
       <div class="car-hero-main">
         <h2>${U.esc(carName(c))}</h2>
         <small>${U.esc([c.brand, c.model, c.version].filter(Boolean).join(' ') || '—')}${c.year ? ' · ' + c.year : ''}</small>
@@ -551,7 +555,7 @@ function viewProfile() {
   const cars = S.cars.map((c) => {
     const active = c.id === car()?.id;
     return `<button class="item" data-action="select-car" data-id="${c.id}">
-        <img src="icons/icon-192.png" alt="" class="car-thumb">
+        ${carImg(c, 'car-thumb')}
         <span class="item-main"><b>${U.esc(carName(c))}</b>
           <small>${U.esc([c.brand, c.model, c.year].filter(Boolean).join(' · ') || '—')}</small></span>
         ${active ? `<span class="check">${icon('check')}</span>` : ''}
@@ -582,7 +586,7 @@ function viewProfile() {
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.2</p>`;
+  <p class="foot">Vitas 1.2.1</p>`;
   return split(a, b);
 }
 
@@ -597,14 +601,45 @@ function screenMode() {
   return 'firstcar';
 }
 
+// A barra é construída uma vez; ao mudar de separador só se move a "bolha"
+// de vidro, com uma animação elástica ao estilo liquid glass.
+let tabbarBuilt = false;
 function renderTabbar() {
+  const bar = $('#tabbar');
+  if (!tabbarBuilt) {
+    bar.innerHTML = `<span class="tab-ind" aria-hidden="true"></span>` +
+      Object.entries(TABS).map(([k, t]) => `
+        <button class="tab" data-action="goto" data-tab="${k}">
+          ${icon(t.icon)}<span>${t.label}</span>${k === 'rem' ? '<i class="badge" hidden></i>' : ''}
+        </button>`).join('');
+    bar.classList.add('no-anim');
+    tabbarBuilt = true;
+  }
+  bar.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
   const due = activeReminders().filter((r) => U.daysUntil(r.dueDate) <= 30).length;
-  $('#tabbar').innerHTML = Object.entries(TABS).map(([k, t]) => `
-    <button class="tab ${ui.tab === k ? 'on' : ''}" data-action="goto" data-tab="${k}">
-      ${icon(t.icon)}<span>${t.label}</span>
-      ${k === 'rem' && due ? `<i class="badge">${due}</i>` : ''}
-    </button>`).join('');
+  const badge = bar.querySelector('.badge');
+  badge.hidden = !due;
+  badge.textContent = due || '';
+  moveIndicator();
+  if (bar.classList.contains('no-anim')) requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.remove('no-anim')));
 }
+
+let indTab = null;
+function moveIndicator() {
+  const bar = $('#tabbar');
+  const btn = bar.querySelector('.tab.on');
+  const ind = bar.querySelector('.tab-ind');
+  if (!btn || !ind || !bar.offsetWidth) return;
+  ind.style.width = `${btn.offsetWidth}px`;
+  ind.style.transform = `translateX(${btn.offsetLeft}px)`;
+  if (indTab && indTab !== ui.tab) {
+    ind.classList.remove('go');
+    void ind.offsetWidth;
+    ind.classList.add('go');
+  }
+  indTab = ui.tab;
+}
+window.addEventListener('resize', () => moveIndicator());
 
 function render() {
   const mode = screenMode();
@@ -719,48 +754,109 @@ function syncInsuranceReminder(c) {
   else S.reminders.push({ id: uid(), carId: c.id, auto: 'seguro', done: false, ...data });
 }
 
+// Foto do carro: escolhida da galeria, recortada em quadrado e reduzida
+// (fica com ~50 KB, para caber nos dados sincronizados).
+function pickImage() {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      if (!file) return resolve(null);
+      try { resolve(await squareJpeg(file, 640)); }
+      catch { toast('Não foi possível ler a imagem'); resolve(null); }
+    };
+    input.click();
+  });
+}
+
+async function squareJpeg(file, size) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const w = img.naturalWidth, h = img.naturalHeight, s = Math.min(w, h);
+    const out = Math.min(size, s);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = out;
+    canvas.getContext('2d').drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, out, out);
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function changeCarPhoto(c) {
+  const data = await pickImage();
+  if (!data) return;
+  c.photo = data;
+  commit();
+  toast('Foto atualizada');
+}
+
 function carForm(existing) {
   const c = existing || {};
   const isNew = !existing;
+  let photo = c.photo || null;
+  const photoBlock = () => `<div class="photo-pick">
+      ${carImg({ photo }, 'photo-prev')}
+      <div class="photo-btns">
+        <button type="button" class="btn small" data-photo>${icon('camera')}${photo ? 'Mudar foto' : 'Escolher foto'}</button>
+        ${photo ? '<button type="button" class="btn small ghost" data-photo-remove>Remover</button>' : ''}
+      </div>
+    </div>`;
   openSheet({
     title: isNew ? 'Novo carro' : 'Editar carro',
+    onMount: (form) => {
+      form.addEventListener('click', async (e) => {
+        const box = form.querySelector('.photo-pick');
+        if (e.target.closest('[data-photo]')) {
+          const data = await pickImage();
+          if (data) { photo = data; box.outerHTML = photoBlock(); }
+        }
+        if (e.target.closest('[data-photo-remove]')) { photo = null; box.outerHTML = photoBlock(); }
+      });
+    },
     body:
+      photoBlock() +
       group(
-        row('Nome', text('name', c.name, 'Ex.: O Vitara')) +
-        row('Marca', text('brand', c.brand, 'Suzuki')) +
-        row('Modelo', text('model', c.model, 'Vitara')) +
-        row('Versão', text('version', c.version, 'Ex.: 1.9 TD JLX')) +
-        row('Matrícula', text('plate', c.plate, 'AA-00-AA', 'autocapitalize="characters"')) +
-        row('Ano', intIn('year', c.year, '1997')) +
-        row('Cor', text('color', c.color, 'Vermelho')) +
+        row('Nome', text('name', c.name, 'Ex.: O meu carro')) +
+        row('Marca', text('brand', c.brand, 'Opcional')) +
+        row('Modelo', text('model', c.model, 'Opcional')) +
+        row('Versão', text('version', c.version, 'Opcional')) +
+        row('Matrícula', text('plate', c.plate, 'Opcional', 'autocapitalize="characters"')) +
+        row('Ano', intIn('year', c.year, 'Opcional')) +
+        row('Cor', text('color', c.color, 'Opcional')) +
         row('1.ª matrícula', date('firstReg', c.firstReg)) +
         row('Categoria', select('category', CATEGORIES, c.category || 'passageiros')) +
-        row('Km atuais', intIn('initialKm', c.initialKm, '150000')),
+        row('Km atuais', intIn('initialKm', c.initialKm, 'Opcional')),
         'A data da 1.ª matrícula e a categoria servem para calcular a inspeção e o mês do IUC.', 'Identificação'
       ) +
       group(
         row('Combustível', select('fuel', objFrom(FUEL_TYPES), c.fuel || 'Gasóleo')) +
-        row('Depósito (L)', dec('tank', c.tank, '42')) +
-        row('Potência (cavalos)', intIn('hp', c.hp, '75')) +
-        row('Cilindrada (cm³)', intIn('cc', c.cc, '1905')) +
+        row('Depósito (L)', dec('tank', c.tank, 'Opcional')) +
+        row('Potência (cavalos)', intIn('hp', c.hp, 'Opcional')) +
+        row('Cilindrada (cm³)', intIn('cc', c.cc, 'Opcional')) +
         row('Caixa', select('gearbox', GEARBOX, c.gearbox || '')) +
         row('Tração', select('drive', DRIVE, c.drive || '')) +
-        row('Portas', intIn('doors', c.doors, '3')) +
-        row('Lugares', intIn('seats', c.seats, '4')) +
-        row('Peso (kg)', intIn('weight', c.weight, '1200')) +
-        row('Pneus', text('tyres', c.tyres, '205/70 R15')) +
-        row('Óleo do motor', text('oil', c.oil, '10W-40')) +
-        row('Emissões CO₂ (g/km)', intIn('co2', c.co2, '—')) +
-        row('Norma Euro', text('euro', c.euro, 'Euro 2')) +
-        row('N.º de quadro', text('vin', c.vin, 'VIN', 'autocapitalize="characters"')),
+        row('Portas', intIn('doors', c.doors, 'Opcional')) +
+        row('Lugares', intIn('seats', c.seats, 'Opcional')) +
+        row('Peso (kg)', intIn('weight', c.weight, 'Opcional')) +
+        row('Pneus', text('tyres', c.tyres, 'Opcional')) +
+        row('Óleo do motor', text('oil', c.oil, 'Opcional')) +
+        row('Emissões CO₂ (g/km)', intIn('co2', c.co2, 'Opcional')) +
+        row('Norma Euro', text('euro', c.euro, 'Opcional')) +
+        row('N.º de quadro', text('vin', c.vin, 'Opcional', 'autocapitalize="characters"')),
         'Tudo opcional: o que não souberes fica em branco.', 'Ficha técnica'
       ) +
       group(
-        row('Seguradora', text('insurer', c.insurer, 'Ex.: Fidelidade')) +
+        row('Seguradora', text('insurer', c.insurer, 'Opcional')) +
         row('N.º de apólice', text('policy', c.policy, 'Opcional')) +
         row('Próximo pagamento', date('insuranceDate', c.insuranceDate)) +
         row('Pagamento', select('insurancePay', INS_PAY, c.insurancePay || 'yearly')) +
-        row('Valor (€)', dec('insuranceCost', c.insuranceCost, '0,00')),
+        row('Valor (€)', dec('insuranceCost', c.insuranceCost, 'Opcional')),
         'Com a data do próximo pagamento, é criado um lembrete “Pagar seguro” que se repete sozinho.', 'Seguro'
       ) +
       (isNew ? group(row('Criar lembretes de inspeção e IUC', toggle('autoRem', true))) : ''),
@@ -777,6 +873,7 @@ function carForm(existing) {
         insurer: d.insurer.trim(), policy: d.policy.trim(), insuranceDate: d.insuranceDate || null,
         insurancePay: d.insurancePay, insuranceCost: n(d.insuranceCost)
       };
+      data.photo = photo;
       let target;
       if (isNew) {
         target = { id: uid(), createdAt: new Date().toISOString(), ...data };
@@ -1309,14 +1406,18 @@ $('#importInput').addEventListener('change', async (e) => {
 // ------------------------------------------------------------------
 function goto(tab) {
   if (!TABS[tab]) return;
+  const keys = Object.keys(TABS);
+  const from = keys.indexOf(ui.tab);
+  const to = keys.indexOf(tab);
   ui.tab = tab;
   ui.tabChosen = true;
   render();
   $('#scroller').scrollTop = 0;
+  // Transição: a página entra do lado para onde se andou na barra
   const main = $('#main');
-  main.classList.remove('fade');
+  main.classList.remove('fade', 'from-right', 'from-left');
   void main.offsetWidth;
-  main.classList.add('fade');
+  main.classList.add(to > from ? 'from-right' : to < from ? 'from-left' : 'fade');
 }
 
 let toastTimer;
@@ -1332,6 +1433,7 @@ const actions = {
   goto: (el) => goto(el.dataset.tab),
   'add-car': () => carForm(),
   'edit-car': (el) => carForm(carById(el.dataset.id)),
+  'car-photo': (el) => changeCarPhoto(carById(el.dataset.id)),
   'select-car': (el) => { S.activeCarId = el.dataset.id; commit(); goto('car'); },
   'add-fuel': () => fuelForm(),
   'edit-fuel': (el) => fuelForm(S.fuel.find((x) => x.id === el.dataset.id)),

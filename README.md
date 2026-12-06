@@ -28,6 +28,7 @@ O nome e o ícone vêm de um Suzuki Vitara vermelho, o carro que deu origem à a
 
 ### 🚙 Carro
 - Vários carros por conta, com ficha completa: marca, modelo, versão, matrícula, ano, cor, categoria, combustível, depósito, potência, cilindrada, caixa, tração, portas, lugares, peso, medida dos pneus, óleo do motor, emissões, norma Euro e n.º de quadro. Todos os campos são opcionais.
+- Foto do carro escolhida da galeria. É recortada e reduzida automaticamente.
 - Resumo rápido: quilómetros, consumo médio, gasto total e custo por km.
 - Próximos prazos (inspeção, IUC, seguro e revisão) num só sítio.
 - Dados do seguro: seguradora, apólice, valor e periodicidade de pagamento.
