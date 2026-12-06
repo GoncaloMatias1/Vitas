@@ -56,19 +56,6 @@ O nome e o ícone vêm de um Suzuki Vitara vermelho, o carro que deu origem à a
 ### 👤 Conta e dados
 - Conta opcional com email e password. Os dados ficam sincronizados e recuperam-se em qualquer aparelho.
 - Funciona sem internet. As alterações são enviadas quando houver ligação.
-- Exportar e restaurar uma cópia de segurança em `.json`.
-
-## Como é calculado o consumo
-
-A Vitas usa o **método do atesto**, o mais fiável para medir consumos reais.
-
-Quando se enche o depósito **até cima**, os litros que entram são exatamente o combustível gasto desde o atesto anterior. Não importa se o depósito estava na reserva, a meio ou quase cheio.
-
-> **Exemplo:** num depósito de 42 L, se o carro chega à reserva e leva 32 L até encher, então gastou 32 L desde o último atesto. Com 400 km percorridos, o consumo é 32 ÷ 400 × 100 = **8,0 L/100 km**.
-
-- **Abastecimento parcial** (por exemplo, 5 L ou 20 €): fica guardado e os litros somam-se ao próximo atesto. Se meteres 5 L e depois atestares com 30 L, o troço conta 35 L sobre todos os km feitos desde o atesto anterior.
-- **Abastecimento esquecido:** a opção "Falta registar o anterior" recomeça o cálculo, para esse troço não estragar a média.
-- **Antes do segundo atesto:** é mostrada uma estimativa (≈) com base em todos os registos.
 
 ## Instalar
 
@@ -98,67 +85,10 @@ A partir daí abre em ecrã inteiro, como uma app normal. As atualizações cheg
 | Apagar e reinstalar | ❌ Só com cópia de segurança | ✅ Recupera ao entrar |
 | Outro telemóvel | ❌ Só com cópia de segurança | ✅ Automático |
 
-## Tecnologia
-
-- HTML, CSS e JavaScript (ES modules), **sem frameworks nem passo de build**
-- Service worker para funcionar offline e atualizar sozinha
-- [Supabase](https://supabase.com) (Auth + Postgres) para contas e sincronização, através do [`supabase-js`](https://github.com/supabase/supabase-js), incluído no repositório
-- Alojamento estático no GitHub Pages
-
-### Estrutura
-
-```
-├── index.html               página única da app
-├── manifest.webmanifest     nome, ícones e cores para instalar
-├── sw.js                    service worker (offline e atualizações)
-├── css/style.css            estilos (iOS, modo escuro, telemóvel/tablet)
-├── js/
-│   ├── app.js               interface, separadores e formulários
-│   ├── store.js             armazenamento local
-│   ├── sync.js              login e sincronização com o Supabase
-│   ├── config.js            URL e chave pública do Supabase
-│   ├── utils.js             formatação, consumos, regras PT e calendário
-│   ├── icons.js             ícones SVG
-│   └── vendor/supabase.js   biblioteca supabase-js
-├── supabase/schema.sql      tabela e regras de segurança
-├── .github/workflows/       tarefa que evita a pausa do Supabase
-├── icons/                   ícone da app
-└── docs/screenshots/        imagens deste README
-```
-
-## Desenvolvimento
-
-### Correr localmente
-
-```bash
-git clone https://github.com/GoncaloMatias1/Vitas.git
-cd Vitas
-python3 -m http.server 8000
-# abrir http://localhost:8000
-```
-
-O service worker e as notificações precisam de HTTPS (ou `localhost`).
-
-### Usar o teu próprio Supabase
-
-1. Cria um projeto em [supabase.com](https://supabase.com).
-2. No **SQL Editor**, corre o ficheiro [`supabase/schema.sql`](supabase/schema.sql).
-3. Em `js/config.js`, coloca o **Project URL** e a **publishable key**. Estes dois valores são públicos por natureza. A *secret key* e a password da base de dados **nunca** devem ir para o código.
-4. Em **Authentication → URL Configuration**, adiciona o endereço da app a **Site URL** e **Redirect URLs**.
-5. No workflow `.github/workflows/keepalive.yml`, troca o URL e a chave pelos teus.
-
-### Publicar
-
-O site é estático. No GitHub: **Settings → Pages →** branch `main`, pasta `/ (root)`.
-
-Ao publicar uma nova versão, aumenta o número em `sw.js` (`const CACHE = 'vitas-vN'`), para os aparelhos descartarem a cache antiga.
 
 ## Limitações
 
 - **Notificações no iPhone:** só funcionam com a app instalada no ecrã principal (iOS 16.4 ou mais recente). Sem servidor de push, o aviso aparece ao abrir a app. Para alertas garantidos, usa a exportação para o calendário.
-- **Plano grátis do Supabase:** os projetos são pausados após 7 dias sem atividade. O workflow `keepalive` evita isso. Se acontecer, os dados mantêm-se e o projeto retoma-se no dashboard.
-- **Efeito de vidro:** é feito com CSS (`backdrop-filter`), não com as APIs nativas da Apple.
-
 ---
 
 <p align="center">Feito por <a href="https://github.com/GoncaloMatias1">Gonçalo Matias</a></p>
