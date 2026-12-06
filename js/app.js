@@ -7,16 +7,23 @@ import * as U from './utils.js';
 // Estado
 // ------------------------------------------------------------------
 let S = load();
-const ui = { tab: localStorage.getItem('vitas:tab') || 'fuel', showDone: false };
+const ui = {
+  tab: localStorage.getItem('vitas:tab') || 'car',
+  showDone: false,
+  authMode: 'signup',
+  rendered: ''
+};
 const $ = (s, r = document) => r.querySelector(s);
 
 const TABS = {
+  car: { title: 'Carro', label: 'Carro', icon: 'car' },
   fuel: { title: 'Consumos', label: 'Consumos', icon: 'fuel' },
   maint: { title: 'Manutenção', label: 'Manutenção', icon: 'wrench' },
   rem: { title: 'Lembretes', label: 'Lembretes', icon: 'bell' },
-  garage: { title: 'Garagem', label: 'Garagem', icon: 'car' }
+  profile: { title: 'Perfil', label: 'Perfil', icon: 'user' }
 };
-if (!TABS[ui.tab]) ui.tab = 'fuel';
+if (ui.tab === 'garage') ui.tab = 'profile';
+if (!TABS[ui.tab]) ui.tab = 'car';
 
 const FUEL_TYPES = ['Gasóleo', 'Gasolina 95', 'Gasolina 98', 'GPL'];
 
@@ -38,7 +45,16 @@ const REM_TYPES = {
   outro: { label: 'Outro', icon: 'bell', color: '#FF2D55' }
 };
 
-const REPEATS = { none: 'Não repete', yearly: 'Todos os anos', biennial: 'De 2 em 2 anos' };
+const REPEATS = {
+  none: 'Não repete',
+  monthly: 'Todos os meses',
+  quarterly: 'De 3 em 3 meses',
+  semiannual: 'De 6 em 6 meses',
+  yearly: 'Todos os anos',
+  biennial: 'De 2 em 2 anos'
+};
+const REPEAT_MONTHS = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, biennial: 24 };
+const INS_PAY = { yearly: 'Anual', semiannual: 'Semestral', quarterly: 'Trimestral', monthly: 'Mensal' };
 
 // ------------------------------------------------------------------
 // Helpers de dados
@@ -49,6 +65,7 @@ const carName = (c) => (c ? c.name || [c.brand, c.model].filter(Boolean).join(' 
 const remTitle = (r) => r.title || REM_TYPES[r.type]?.label || 'Lembrete';
 const fuelOf = (id) => S.fuel.filter((f) => f.carId === id);
 const maintOf = (id) => S.maint.filter((m) => m.carId === id);
+const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
 const activeReminders = () => S.reminders.filter((r) => !r.done && S.cars.some((c) => c.id === r.carId));
 const currentKm = (c) =>
   Math.max(+c.initialKm || 0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0));
@@ -57,12 +74,7 @@ const lastPrice = (id) => {
   return l ? l.pricePerL : null;
 };
 const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (+b.km || 0) - (+a.km || 0);
-
-function commit() {
-  save(S);
-  sync.markDirty();
-  render();
-}
+const guest = () => localStorage.getItem('vitas:guest') === '1';
 
 // Sincronização com a conta (Supabase)
 const sync = createSync({
@@ -79,11 +91,19 @@ const sync = createSync({
 });
 const loggedIn = () => !!sync.state.user;
 
+function commit() {
+  save(S);
+  sync.markDirty();
+  render();
+}
+
 // ------------------------------------------------------------------
 // Componentes
 // ------------------------------------------------------------------
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
 const plate = (p) => (p ? `<span class="plate"><b>P</b><span>${U.esc(p)}</span></span>` : '');
+// Duas colunas lado a lado em ecrãs largos (iPad na horizontal); uma por baixo da outra no telemóvel.
+const split = (a, b) => `<div class="split"><div class="pane">${a}</div><div class="pane">${b}</div></div>`;
 
 function emptyState(ic, title, text, action, btn) {
   return `<div class="card empty">
@@ -114,8 +134,7 @@ function bars(data, { fmt = (v) => U.num(v, 1), avg = null, showValues = true } 
       out += `<rect x="${x}" y="${y}" width="${w}" height="${ph}" rx="${last ? Math.min(6, w / 2) : 0}" fill="${p.color}"/>`;
       if (!last) out += `<rect x="${x}" y="${y}" width="${w}" height="${Math.min(ph, 6)}" fill="${p.color}"/>`;
     });
-    if (showValues && totals[i] > 0)
-      out += `<text x="${x + w / 2}" y="${y - 5}" class="cv">${fmt(totals[i])}</text>`;
+    if (showValues && totals[i] > 0) out += `<text x="${x + w / 2}" y="${y - 5}" class="cv">${fmt(totals[i])}</text>`;
     out += `<text x="${x + w / 2}" y="${H - 5}" class="cl">${U.esc(d.label)}</text>`;
   });
   if (avg) {
@@ -131,52 +150,187 @@ function backupBanner() {
   const last = S.settings.lastBackup;
   const old = !last || (Date.now() - new Date(last).getTime()) / 86400000 > 30;
   if (!hasData || !old) return '';
-  return `<button class="card banner" data-action="goto" data-tab="garage">
+  return `<button class="card banner" data-action="goto" data-tab="profile">
     ${tile('share', '#34C759')}
-    <span><b>Faz uma cópia de segurança</b><small>${last ? 'A última foi há mais de 30 dias.' : 'Ainda não guardaste os teus dados fora da app.'}</small></span>
+    <span><b>Protege os teus dados</b><small>Cria conta ou exporta uma cópia de segurança.</small></span>
     ${icon('chevronRight', 'sm muted')}
   </button>`;
 }
+
+// Instalação no ecrã principal (iPhone/iPad e Android)
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  render();
+});
+window.addEventListener('appinstalled', () => { installPrompt = null; render(); });
 
 function installBanner() {
-  if (!U.isIOS() || U.isStandalone()) return '';
-  return `<button class="card banner" data-action="install-help">
+  if (U.isStandalone()) return '';
+  if (!U.isIOS() && !U.isAndroid() && !installPrompt) return '';
+  return `<button class="card banner" data-action="install">
     ${tile('phone', '#007AFF')}
-    <span><b>Instala a Vitas no iPhone</b><small>Adiciona ao ecrã principal para usar como uma app.</small></span>
+    <span><b>Instala a Vitas</b><small>Adiciona ao ecrã principal para a usares como uma app.</small></span>
     ${icon('chevronRight', 'sm muted')}
   </button>`;
 }
 
 // ------------------------------------------------------------------
-// Vistas
+// Ecrãs iniciais (sem barra de separadores)
 // ------------------------------------------------------------------
-function viewNoCar() {
-  if (loggedIn() && sync.state.status === 'syncing')
-    return `<div class="card empty"><div class="empty-ico">${icon('cloud')}</div><h3>A carregar os teus dados…</h3><p>Só demora um instante.</p></div>`;
-  const canLogin = sync.configured() && !loggedIn();
-  return `${installBanner()}
-  <div class="card empty hero-empty">
-    <img src="icons/icon-192.png" alt="" class="empty-img">
-    <h3>Bem-vindo à Vitas</h3>
-    <p>Regista abastecimentos, manutenções e prazos do teu carro. Os dados ficam no telemóvel e, se criares conta, também na cloud.</p>
-    <button class="btn primary" data-action="add-car">${icon('plus')}Adicionar carro</button>
-    ${canLogin ? `<button class="btn plain" data-action="login">${icon('user')}Já tenho conta · Entrar</button>` : ''}
-    <button class="btn plain" data-action="import">${icon('download')}Restaurar cópia de segurança</button>
+function authFields(login) {
+  return `<div class="seg">
+      <button type="button" data-mode="signup" class="${login ? '' : 'on'}">Criar conta</button>
+      <button type="button" data-mode="login" class="${login ? 'on' : ''}">Entrar</button>
+    </div>` +
+    group(
+      row('Email', `<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="nome@email.com">`) +
+      row('Password', `<input type="password" name="password" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="${login ? 'A tua password' : 'Mínimo 6 caracteres'}">`)
+    );
+}
+
+function viewAuth() {
+  const login = ui.authMode === 'login';
+  return `<div class="welcome">
+    <img src="icons/icon-192.png" alt="" class="welcome-img">
+    <p class="welcome-text">Regista os abastecimentos, as manutenções e os prazos do teu carro. Com conta, os dados ficam guardados e nunca se perdem.</p>
+    <form class="card auth-card" id="authForm" novalidate>
+      ${authFields(login)}
+      <button type="submit" class="btn primary wide">${login ? 'Entrar' : 'Criar conta'}</button>
+      ${login ? `<button type="button" class="btn ghost wide" data-forgot>Esqueci-me da password</button>` : ''}
+    </form>
+    <button class="btn ghost wide" data-action="guest">Continuar sem conta</button>
+    <p class="foot">Sem conta, os dados ficam só neste aparelho.</p>
   </div>`;
 }
 
+function viewLoading() {
+  return `<div class="welcome"><div class="spinner"></div><p class="welcome-text">A carregar os teus dados…</p></div>`;
+}
+
+function viewFirstCar() {
+  return `<div class="welcome">
+    <img src="icons/icon-192.png" alt="" class="welcome-img">
+    <h2 class="welcome-h">Vamos começar</h2>
+    <p class="welcome-text">Adiciona o teu carro para começares a registar consumos, manutenções e prazos.</p>
+    <button class="btn primary wide" data-action="add-car">${icon('plus')}Adicionar carro</button>
+    ${loggedIn()
+      ? `<p class="foot">Sessão iniciada como ${U.esc(sync.state.user.email)}<br><button class="btn ghost small" data-action="logout">Terminar sessão</button></p>`
+      : `<button class="btn plain wide" data-action="import">${icon('download')}Restaurar cópia de segurança</button>
+         <button class="btn ghost wide" data-action="unguest">Prefiro criar conta</button>`}
+  </div>`;
+}
+
+// ------------------------------------------------------------------
+// Separador: Carro
+// ------------------------------------------------------------------
+function viewCar(c) {
+  const fuel = fuelOf(c.id);
+  const maint = maintOf(c.id);
+  const st = U.fuelStats(fuel);
+  const fuelT = sum(fuel, 'total');
+  const maintT = sum(maint, 'cost');
+  const kmNow = currentKm(c);
+  const kms = [...fuel.map((f) => +f.km), ...maint.map((m) => +m.km)].filter(Boolean);
+  const dist = kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0;
+  const perKm = dist > 0 ? (fuelT + maintT) / dist : null;
+
+  const deadlines = ['inspecao', 'iuc', 'seguro', 'revisao'].map((type) => {
+    const t = REM_TYPES[type];
+    const r = activeReminders().filter((x) => x.carId === c.id && x.type === type).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+    if (!r)
+      return `<button class="item" data-action="add-rem" data-type="${type}">${tile(t.icon, t.color)}
+        <span class="item-main"><b>${t.label}</b><small>Sem data definida</small></span><em class="pill">Definir</em></button>`;
+    const n = U.daysUntil(r.dueDate);
+    const cls = n < 0 ? 'red' : n <= 30 ? 'orange' : 'gray';
+    return `<button class="item" data-action="edit-rem" data-id="${r.id}">${tile(t.icon, t.color)}
+      <span class="item-main"><b>${U.esc(remTitle(r))}</b><small>${U.dateLong(r.dueDate)}</small></span>
+      <em class="pill ${cls}">${U.relDays(n)}</em></button>`;
+  }).join('');
+
+  const kv = (label, value) => (value == null || value === '' ? '' : `<div class="kv"><span>${label}</span><b>${value}</b></div>`);
+  const details = [
+    kv('Marca', U.esc(c.brand)),
+    kv('Modelo', U.esc(c.model)),
+    kv('Versão', U.esc(c.version)),
+    kv('Ano', c.year),
+    kv('1.ª matrícula', c.firstReg ? U.dateLong(c.firstReg) : ''),
+    kv('Combustível', U.esc(c.fuel)),
+    kv('Depósito', c.tank ? `${U.num(c.tank, 0)} L` : ''),
+    kv('Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''),
+    kv('Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''),
+    kv('Cor', U.esc(c.color)),
+    kv('N.º de quadro', c.vin ? `<span class="mono">${U.esc(c.vin)}</span>` : '')
+  ].join('');
+
+  const insR = activeReminders().find((x) => x.carId === c.id && x.auto === 'seguro');
+  const insDate = insR?.dueDate || c.insuranceDate;
+  const hasIns = c.insurer || c.policy || insDate || c.insuranceCost != null;
+  const insurance = hasIns
+    ? `<div class="card kvs"><h4>Seguro</h4>
+        ${kv('Seguradora', U.esc(c.insurer))}
+        ${kv('N.º de apólice', c.policy ? `<span class="mono">${U.esc(c.policy)}</span>` : '')}
+        ${kv('Próximo pagamento', insDate ? U.dateLong(insDate) : '')}
+        ${kv('Pagamento', [INS_PAY[c.insurancePay], c.insuranceCost != null ? U.eur(c.insuranceCost) : ''].filter(Boolean).join(' · '))}
+      </div>`
+    : `<button class="card banner" data-action="edit-car" data-id="${c.id}">${tile('shield', '#5856D6')}
+        <span><b>Adiciona os dados do seguro</b><small>Recebes um lembrete antes de cada pagamento.</small></span>${icon('chevronRight', 'sm muted')}</button>`;
+
+  const lastFuel = [...fuel].sort(byDateDesc)[0];
+  const lastMaint = [...maint].sort(byDateDesc)[0];
+  const activity = (lastFuel || lastMaint) ? `<h4 class="section">Última atividade</h4>
+    <div class="card list">
+      ${lastFuel ? `<button class="item" data-action="edit-fuel" data-id="${lastFuel.id}">${tile('fuel', '#FF9500')}
+        <span class="item-main"><b>${U.esc(lastFuel.station || 'Abastecimento')}</b><small>${U.dateShort(lastFuel.date)} · ${U.num(lastFuel.liters, 2)} L</small></span>
+        <span class="item-side"><b>${U.eur(lastFuel.total)}</b></span></button>` : ''}
+      ${lastMaint ? `<button class="item" data-action="edit-maint" data-id="${lastMaint.id}">${tile((MAINT_CATS[lastMaint.category] || MAINT_CATS.outro).icon, (MAINT_CATS[lastMaint.category] || MAINT_CATS.outro).color)}
+        <span class="item-main"><b>${U.esc(lastMaint.desc || MAINT_CATS[lastMaint.category]?.label || 'Manutenção')}</b><small>${U.dateShort(lastMaint.date)}</small></span>
+        <span class="item-side"><b>${U.eur(lastMaint.cost)}</b></span></button>` : ''}
+    </div>` : '';
+
+  const a = `${installBanner()}${backupBanner()}
+    <div class="card car-hero">
+      <img src="icons/icon-192.png" alt="" class="car-hero-img">
+      <div class="car-hero-main">
+        <h2>${U.esc(carName(c))}</h2>
+        <small>${U.esc([c.brand, c.model, c.version].filter(Boolean).join(' ') || '—')}${c.year ? ' · ' + c.year : ''}</small>
+        ${plate(c.plate)}
+      </div>
+    </div>
+    <div class="grid">
+      <div class="card stat"><small>Quilómetros</small><b>${kmNow ? U.km(kmNow) : '—'}</b></div>
+      <div class="card stat"><small>Consumo médio</small><b>${st.avg == null ? '—' : (st.estimated ? '≈ ' : '') + U.num(st.avg, 1) + ' L/100'}</b></div>
+      <div class="card stat"><small>Gasto total</small><b>${U.eur(fuelT + maintT)}</b></div>
+      <div class="card stat"><small>Custo por km</small><b>${perKm == null ? '—' : U.num(perKm, 2) + ' €/km'}</b></div>
+    </div>
+    <h4 class="section">Prazos</h4>
+    <div class="card list">${deadlines}</div>`;
+
+  const b = `<h4 class="section first">Detalhes</h4>
+    <div class="card kvs">${details || '<p class="muted small">Ainda sem detalhes.</p>'}
+      <button class="btn small ghost" data-action="edit-car" data-id="${c.id}">Editar detalhes</button>
+    </div>
+    ${insurance}
+    ${activity}`;
+
+  return split(a, b);
+}
+
+// ------------------------------------------------------------------
+// Separador: Consumos
+// ------------------------------------------------------------------
 function viewFuel(c) {
   const list = fuelOf(c.id);
   if (!list.length)
     return backupBanner() + emptyState('fuel', 'Ainda sem abastecimentos',
-      'Toca em + para registar o primeiro. Ativa “Depósito cheio” sempre que atestares: é assim que se calcula o consumo.',
+      'Toca em + para registar o primeiro. Sempre que encheres até cima, ativa “Atestei”: é assim que o consumo fica certo.',
       'add-fuel', 'Registar abastecimento');
 
   const st = U.fuelStats(list);
   const month = U.todayISO().slice(0, 7);
   const monthSpent = list.filter((f) => f.date.startsWith(month)).reduce((a, f) => a + (+f.total || 0), 0);
 
-  // Gastos dos últimos 6 meses (combustível + manutenção)
   const months = [];
   const d = new Date();
   for (let i = 5; i >= 0; i--) {
@@ -197,18 +351,17 @@ function viewFuel(c) {
     parts: [{ v: p.v, color: 'var(--accent)' }]
   }));
 
-  // Lista agrupada por mês
   const groups = {};
   [...list].sort(byDateDesc).forEach((f) => (groups[f.date.slice(0, 7)] ||= []).push(f));
-  const rows = Object.entries(groups).map(([k, items]) => `
-    <h4 class="section">${U.monthLabel(k)}<span>${U.eur(items.reduce((a, f) => a + (+f.total || 0), 0))}</span></h4>
+  const rows = Object.entries(groups).map(([k, items], gi) => `
+    <h4 class="section ${gi === 0 ? 'first' : ''}">${U.monthLabel(k)}<span>${U.eur(items.reduce((a, f) => a + (+f.total || 0), 0))}</span></h4>
     <div class="card list">${items.map((f) => {
       const seg = st.seg.get(f.id);
       return `<button class="item" data-action="edit-fuel" data-id="${f.id}">
         ${tile('fuel', '#FF9500')}
         <span class="item-main">
           <b>${U.esc(f.station || 'Abastecimento')}</b>
-          <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? '' : ' · parcial'}</small>
+          <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ' · parcial'}</small>
           <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L</small>
         </span>
         <span class="item-side">
@@ -218,12 +371,16 @@ function viewFuel(c) {
       </button>`;
     }).join('')}</div>`).join('');
 
-  return `${backupBanner()}
+  const hint = st.avg == null
+    ? '<p class="hint">Regista mais um abastecimento para ver o consumo.</p>'
+    : st.estimated ? '<p class="hint">Estimativa. Fica exato a partir de dois atestos.</p>' : '';
+
+  const a = `${backupBanner()}
   <div class="card hero">
     <div class="hero-main">
       <small>Consumo médio</small>
-      <div class="big">${U.num(st.avg, 1)}<span>L/100 km</span></div>
-      ${st.avg == null ? '<p class="hint">Precisas de pelo menos dois atestos (depósito cheio) para calcular.</p>' : ''}
+      <div class="big">${st.estimated ? '<i>≈</i>' : ''}${U.num(st.avg, 1)}<span>L/100 km</span></div>
+      ${hint}
     </div>
     <div class="hero-side">
       <div><small>Último</small><b>${U.num(st.last, 1)}</b></div>
@@ -236,14 +393,17 @@ function viewFuel(c) {
     <div class="card stat"><small>Preço médio</small><b>${U.num(st.avgPrice, 3)} €/L</b></div>
     <div class="card stat"><small>Km registados</small><b>${U.km(st.distance)}</b></div>
   </div>
-  ${series.length >= 2 ? `<div class="card chart-card"><h4>Consumo por atesto <span>L/100 km</span></h4>${bars(series, { avg: st.avg })}</div>` : ''}
+  ${series.length >= 2 ? `<div class="card chart-card"><h4>Consumo por atesto <span>L/100 km</span></h4>${bars(series, { avg: st.estimated ? null : st.avg })}</div>` : ''}
   <div class="card chart-card"><h4>Gastos mensais
     <span class="legend"><i style="background:var(--accent)"></i>Combustível <i style="background:var(--blue)"></i>Manutenção</span></h4>
     ${bars(monthly, { fmt: (v) => U.num(v, 0) })}
-  </div>
-  ${rows}`;
+  </div>`;
+  return split(a, rows);
 }
 
+// ------------------------------------------------------------------
+// Separador: Manutenção
+// ------------------------------------------------------------------
 function viewMaint(c) {
   const list = maintOf(c.id);
   if (!list.length)
@@ -252,19 +412,19 @@ function viewMaint(c) {
       'add-maint', 'Registar manutenção');
 
   const year = String(new Date().getFullYear());
-  const total = list.reduce((a, m) => a + (+m.cost || 0), 0);
-  const thisYear = list.filter((m) => m.date.startsWith(year)).reduce((a, m) => a + (+m.cost || 0), 0);
-  const fuelTotal = fuelOf(c.id).reduce((a, f) => a + (+f.total || 0), 0);
+  const total = sum(list, 'cost');
+  const thisYear = sum(list.filter((m) => m.date.startsWith(year)), 'cost');
+  const fuelTotal = sum(fuelOf(c.id), 'total');
   const byCat = Object.entries(MAINT_CATS)
-    .map(([k, v]) => ({ k, ...v, sum: list.filter((m) => m.category === k).reduce((a, m) => a + (+m.cost || 0), 0) }))
+    .map(([k, v]) => ({ k, ...v, sum: sum(list.filter((m) => m.category === k), 'cost') }))
     .filter((x) => x.sum > 0)
     .sort((a, b) => b.sum - a.sum);
   const maxCat = Math.max(...byCat.map((x) => x.sum), 1);
 
   const groups = {};
   [...list].sort(byDateDesc).forEach((m) => (groups[m.date.slice(0, 4)] ||= []).push(m));
-  const rows = Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0])).map(([y, items]) => `
-    <h4 class="section">${y}<span>${U.eur(items.reduce((a, m) => a + (+m.cost || 0), 0))}</span></h4>
+  const rows = Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0])).map(([y, items], gi) => `
+    <h4 class="section ${gi === 0 ? 'first' : ''}">${y}<span>${U.eur(sum(items, 'cost'))}</span></h4>
     <div class="card list">${items.map((m) => {
       const cat = MAINT_CATS[m.category] || MAINT_CATS.outro;
       return `<button class="item" data-action="edit-maint" data-id="${m.id}">
@@ -277,7 +437,7 @@ function viewMaint(c) {
       </button>`;
     }).join('')}</div>`).join('');
 
-  return `<div class="grid">
+  const a = `<div class="grid">
     <div class="card stat"><small>Total em manutenção</small><b>${U.eur(total)}</b></div>
     <div class="card stat"><small>Em ${year}</small><b>${U.eur(thisYear)}</b></div>
     <div class="card stat wide"><small>Custo total do carro (combustível + manutenção)</small><b>${U.eur(total + fuelTotal)}</b></div>
@@ -289,10 +449,13 @@ function viewMaint(c) {
       <span class="cat-main"><span><b>${x.label}</b><em>${U.eur(x.sum)}</em></span>
         <i class="meter"><i style="width:${(x.sum / maxCat) * 100}%;background:${x.color}"></i></i></span>
     </div>`).join('')}
-  </div>
-  ${rows}`;
+  </div>`;
+  return split(a, rows);
 }
 
+// ------------------------------------------------------------------
+// Separador: Lembretes
+// ------------------------------------------------------------------
 function remCard(r) {
   const t = REM_TYPES[r.type] || REM_TYPES.outro;
   const n = U.daysUntil(r.dueDate);
@@ -304,7 +467,7 @@ function remCard(r) {
       <span class="item-main">
         <b>${U.esc(remTitle(r))}</b>
         <small>${U.dateLong(r.dueDate)}${S.cars.length > 1 && c ? ' · ' + U.esc(carName(c)) : ''}</small>
-        ${r.repeat && r.repeat !== 'none' ? `<small>${REPEATS[r.repeat]}</small>` : ''}
+        ${r.repeat && r.repeat !== 'none' ? `<small>${REPEATS[r.repeat] || ''}</small>` : ''}
       </span>
       ${r.done ? `<em class="pill gray">Feito</em>` : `<em class="pill ${cls}">${U.relDays(n)}</em>`}
     </button>
@@ -322,7 +485,7 @@ function viewRem() {
   let notif = '';
   if (!('Notification' in window)) {
     notif = U.isIOS() && !U.isStandalone()
-      ? `<div class="card note">${icon('info', 'muted')}<p>Para receber notificações, instala primeiro a Vitas no ecrã principal. Entretanto, usa o botão <b>Calendário</b>: o iPhone avisa-te 7 dias antes e na véspera.</p></div>`
+      ? `<div class="card note">${icon('info', 'muted')}<p>Para receber notificações no iPhone, instala primeiro a Vitas no ecrã principal. Entretanto, usa o botão <b>Calendário</b>: o telemóvel avisa-te 7 dias antes e na véspera.</p></div>`
       : '';
   } else if (Notification.permission === 'default') {
     notif = `<button class="card banner" data-action="notif">${tile('bell', '#FF3B30')}
@@ -334,63 +497,16 @@ function viewRem() {
       'Cria lembretes para a inspeção, o IUC, o seguro ou a próxima revisão.', 'add-rem', 'Criar lembrete');
 
   return `${notif}
-  ${active.length ? `<div class="stack">${active.map(remCard).join('')}</div>
+  ${active.length ? `<div class="stack cols">${active.map(remCard).join('')}</div>
     <button class="btn plain wide" data-action="cal-all">${icon('calendar')}Adicionar todos ao Calendário</button>`
     : `<div class="card note">${icon('check', 'green')}<p>Nada pendente. Está tudo em dia!</p></div>`}
   ${done.length ? `<button class="section toggle" data-action="toggle-done">Concluídos (${done.length}) ${icon(ui.showDone ? 'chevronDown' : 'chevronRight', 'sm')}</button>
-    ${ui.showDone ? `<div class="stack">${done.map(remCard).join('')}</div>` : ''}` : ''}`;
+    ${ui.showDone ? `<div class="stack cols">${done.map(remCard).join('')}</div>` : ''}` : ''}`;
 }
 
-function viewGarage() {
-  const last = S.settings.lastBackup;
-  const cars = S.cars.map((c) => {
-    const spent = fuelOf(c.id).reduce((a, f) => a + (+f.total || 0), 0) + maintOf(c.id).reduce((a, m) => a + (+m.cost || 0), 0);
-    const active = c.id === car()?.id;
-    return `<div class="card car-card ${active ? 'active' : ''}">
-      <button class="car-main" data-action="select-car" data-id="${c.id}">
-        <img src="icons/icon-192.png" alt="" class="car-img">
-        <span class="item-main">
-          <b>${U.esc(carName(c))}</b>
-          <small>${U.esc([c.brand, c.model, c.year].filter(Boolean).join(' · ') || '—')}</small>
-          ${plate(c.plate)}
-        </span>
-        ${active ? `<span class="check">${icon('check')}</span>` : ''}
-      </button>
-      <div class="car-stats">
-        <div><small>Quilómetros</small><b>${currentKm(c) ? U.km(currentKm(c)) : '—'}</b></div>
-        <div><small>Combustível</small><b>${U.esc(c.fuel || '—')}</b></div>
-        <div><small>Gasto total</small><b>${U.eur(spent)}</b></div>
-      </div>
-      <button class="btn small ghost" data-action="edit-car" data-id="${c.id}">Editar</button>
-    </div>`;
-  }).join('');
-
-  return `${installBanner()}
-  ${accountSection()}
-  <h4 class="section">Os teus carros</h4>
-  <div class="stack">${cars}</div>
-  <button class="btn plain wide" data-action="add-car">${icon('plus')}Adicionar carro</button>
-
-  <h4 class="section">Cópia de segurança</h4>
-  <div class="card list">
-    <div class="item static">${tile('info', '#8E8E93')}
-      <span class="item-main"><small class="wrap">${loggedIn()
-        ? 'Os teus dados já estão guardados na tua conta. Também podes exportar um ficheiro para o iCloud Drive ou Ficheiros.'
-        : 'Sem conta, os dados ficam só neste telemóvel e perdem-se se apagares a app. Exporta uma cópia para o iCloud Drive ou Ficheiros, ou cria uma conta.'}</small>
-      <small><b>Última cópia:</b> ${last ? U.dateLong(U.toISO(new Date(last))) : 'nunca'}</small></span>
-    </div>
-    <button class="item" data-action="export">${tile('share', '#34C759')}<span class="item-main"><b>Exportar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="import">${tile('download', '#007AFF')}<span class="item-main"><b>Restaurar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
-  </div>
-
-  <h4 class="section">Mais</h4>
-  <div class="card list">
-    <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Como instalar no iPhone</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
-  </div>
-  <p class="foot">Vitas 1.0 · feito em Portugal</p>`;
-}
-
+// ------------------------------------------------------------------
+// Separador: Perfil
+// ------------------------------------------------------------------
 function syncLabel() {
   const st = sync.state;
   if (st.status === 'syncing') return 'A sincronizar…';
@@ -404,12 +520,12 @@ function syncLabel() {
 function accountSection() {
   if (!sync.configured()) return '';
   if (!loggedIn())
-    return `<h4 class="section">Conta</h4>
+    return `<h4 class="section first">Conta</h4>
     <div class="card list"><button class="item" data-action="login">${tile('cloud', '#007AFF')}
       <span class="item-main"><b>Entrar ou criar conta</b><small class="wrap">Guarda os dados na cloud e recupera-os noutro telemóvel ou depois de reinstalar a app.</small></span>
       ${icon('chevronRight', 'sm muted')}</button></div>`;
   const st = sync.state;
-  return `<h4 class="section">Conta</h4>
+  return `<h4 class="section first">Conta</h4>
   <div class="card list">
     <div class="item static">${tile('user', '#007AFF')}
       <span class="item-main"><b>${U.esc(st.user.email)}</b><small class="${st.status === 'error' ? 'red' : ''}">${syncLabel()}</small></span></div>
@@ -419,9 +535,57 @@ function accountSection() {
   </div>`;
 }
 
+function viewProfile() {
+  const last = S.settings.lastBackup;
+  const cars = S.cars.map((c) => {
+    const active = c.id === car()?.id;
+    return `<button class="item" data-action="select-car" data-id="${c.id}">
+        <img src="icons/icon-192.png" alt="" class="car-thumb">
+        <span class="item-main"><b>${U.esc(carName(c))}</b>
+          <small>${U.esc([c.brand, c.model, c.year].filter(Boolean).join(' · ') || '—')}</small></span>
+        ${active ? `<span class="check">${icon('check')}</span>` : ''}
+      </button>`;
+  }).join('');
+
+  const a = `${installBanner()}
+  ${accountSection()}
+  <h4 class="section">Os teus carros</h4>
+  <div class="card list">${cars}
+    <button class="item" data-action="add-car">${tile('plus', '#FF3B30')}<span class="item-main"><b class="accent">Adicionar carro</b></span></button>
+  </div>`;
+
+  const b = `<h4 class="section first">Cópia de segurança</h4>
+  <div class="card list">
+    <div class="item static">${tile('info', '#8E8E93')}
+      <span class="item-main"><small class="wrap">${loggedIn()
+        ? 'Os teus dados estão guardados na tua conta. Também podes exportar um ficheiro para guardar onde quiseres.'
+        : 'Sem conta, os dados ficam só neste aparelho e perdem-se se apagares a app. Exporta uma cópia ou cria uma conta.'}</small>
+      <small><b>Última cópia:</b> ${last ? U.dateLong(U.toISO(new Date(last))) : 'nunca'}</small></span>
+    </div>
+    <button class="item" data-action="export">${tile('share', '#34C759')}<span class="item-main"><b>Exportar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="import">${tile('download', '#007AFF')}<span class="item-main"><b>Restaurar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
+  </div>
+
+  <h4 class="section">Mais</h4>
+  <div class="card list">
+    <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
+  </div>
+  <p class="foot">Vitas 1.1</p>`;
+  return split(a, b);
+}
+
 // ------------------------------------------------------------------
 // Render
 // ------------------------------------------------------------------
+function screenMode() {
+  if (!sync.state.ready) return 'loading';
+  if (S.cars.length) return 'app';
+  if (sync.configured() && !loggedIn() && !guest()) return 'auth';
+  if (loggedIn() && !sync.state.synced) return 'loading';
+  return 'firstcar';
+}
+
 function renderTabbar() {
   const due = activeReminders().filter((r) => U.daysUntil(r.dueDate) <= 30).length;
   $('#tabbar').innerHTML = Object.entries(TABS).map(([k, t]) => `
@@ -432,30 +596,40 @@ function renderTabbar() {
 }
 
 function render() {
+  const mode = screenMode();
+  document.body.classList.toggle('onboarding', mode !== 'app');
+  const main = $('#main');
+
+  if (mode !== 'app') {
+    const key = mode === 'auth' ? `auth:${ui.authMode}` : mode;
+    $('#title').textContent = mode === 'loading' ? '' : 'Bem-vind@';
+    if (ui.rendered === key) return; // não apagar o que está a ser escrito
+    ui.rendered = key;
+    main.innerHTML = mode === 'auth' ? viewAuth() : mode === 'loading' ? viewLoading() : viewFirstCar();
+    if (mode === 'auth') bindAuthForm($('#authForm'));
+    return;
+  }
+
+  ui.rendered = 'app';
   const c = car();
-  if (c && S.activeCarId !== c.id) S.activeCarId = c.id;
-  $('#title').textContent = TABS[ui.tab].title;
+  if (S.activeCarId !== c.id) S.activeCarId = c.id;
+  $('#title').textContent = ui.tab === 'car' ? carName(c) : TABS[ui.tab].title;
 
   const chip = $('#carChip');
-  chip.hidden = !c || ui.tab === 'garage' || ui.tab === 'rem';
-  if (c) chip.innerHTML = `${icon('car')}<span>${U.esc(carName(c))}</span>${S.cars.length > 1 ? icon('chevronDown', 'sm') : ''}`;
+  chip.hidden = ui.tab === 'profile' || ui.tab === 'rem' || (ui.tab === 'car' && S.cars.length < 2);
+  chip.innerHTML = `${icon('car')}<span>${U.esc(carName(c))}</span>${S.cars.length > 1 ? icon('chevronDown', 'sm') : ''}`;
   $('#addBtn').innerHTML = icon('plus');
-  $('#addBtn').hidden = !c && ui.tab !== 'garage';
 
-  let html;
-  if (!c && ui.tab !== 'garage') html = viewNoCar();
-  else if (ui.tab === 'fuel') html = viewFuel(c);
-  else if (ui.tab === 'maint') html = viewMaint(c);
-  else if (ui.tab === 'rem') html = viewRem();
-  else html = viewGarage();
-
-  const main = $('#main');
-  main.innerHTML = html;
+  if (ui.tab === 'car') main.innerHTML = viewCar(c);
+  else if (ui.tab === 'fuel') main.innerHTML = viewFuel(c);
+  else if (ui.tab === 'maint') main.innerHTML = viewMaint(c);
+  else if (ui.tab === 'rem') main.innerHTML = viewRem();
+  else main.innerHTML = viewProfile();
   renderTabbar();
 }
 
 // ------------------------------------------------------------------
-// Folha (bottom sheet) genérica
+// Folha (bottom sheet; janela ao centro em ecrãs largos)
 // ------------------------------------------------------------------
 let sheetSubmit = null;
 let sheetDelete = null;
@@ -475,7 +649,7 @@ function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete 
         ${onDelete ? `<button type="button" class="btn danger wide" data-delete>${icon('trash')}Apagar</button>` : ''}
       </div>
     </form>`;
-  document.body.classList.add('sheet-open');
+  sheet.scrollTop = 0;
   $('#backdrop').classList.add('open');
   requestAnimationFrame(() => sheet.classList.add('open'));
   const form = $('form', sheet);
@@ -491,7 +665,6 @@ function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete 
 function closeSheet() {
   $('#sheet').classList.remove('open');
   $('#backdrop').classList.remove('open');
-  document.body.classList.remove('sheet-open');
   sheetSubmit = sheetDelete = null;
 }
 
@@ -508,7 +681,8 @@ const select = (name, opts, v) =>
   `<select name="${name}">${Object.entries(opts).map(([k, l]) => `<option value="${U.esc(k)}" ${k === v ? 'selected' : ''}>${U.esc(l)}</option>`).join('')}</select>`;
 const toggle = (name, on) => `<input type="checkbox" class="switch" name="${name}" ${on ? 'checked' : ''}>`;
 const area = (name, v = '', ph = 'Notas') => `<textarea name="${name}" rows="2" placeholder="${ph}">${U.esc(v || '')}</textarea>`;
-const group = (inner, foot = '') => `<div class="group">${inner}</div>${foot ? `<p class="group-foot">${foot}</p>` : ''}`;
+const group = (inner, foot = '', head = '') =>
+  `${head ? `<p class="group-head">${head}</p>` : ''}<div class="group">${inner}</div>${foot ? `<p class="group-foot">${foot}</p>` : ''}`;
 const objFrom = (arr) => Object.fromEntries(arr.map((x) => [x, x]));
 const invalid = (form, name, msg) => {
   const el = form.elements[name];
@@ -520,6 +694,20 @@ const invalid = (form, name, msg) => {
 // ------------------------------------------------------------------
 // Formulários
 // ------------------------------------------------------------------
+// Mantém um lembrete "Pagar seguro" ligado aos dados do seguro do carro.
+function syncInsuranceReminder(c) {
+  if (!c.insuranceDate) return;
+  const notes = [
+    c.insurer && `Seguradora: ${c.insurer}`,
+    c.policy && `Apólice: ${c.policy}`,
+    c.insuranceCost != null && `Valor: ${U.eur(c.insuranceCost)}`
+  ].filter(Boolean).join('\n');
+  const data = { type: 'seguro', title: 'Pagar seguro', dueDate: c.insuranceDate, repeat: c.insurancePay || 'yearly', notes };
+  const r = S.reminders.find((x) => x.carId === c.id && x.auto === 'seguro' && !x.done);
+  if (r) Object.assign(r, data);
+  else S.reminders.push({ id: uid(), carId: c.id, auto: 'seguro', done: false, ...data });
+}
+
 function carForm(existing) {
   const c = existing || {};
   const isNew = !existing;
@@ -530,40 +718,64 @@ function carForm(existing) {
         row('Nome', text('name', c.name, 'Ex.: O Vitara')) +
         row('Marca', text('brand', c.brand, 'Suzuki')) +
         row('Modelo', text('model', c.model, 'Vitara')) +
+        row('Versão', text('version', c.version, 'Ex.: 1.9 TD JLX')) +
         row('Matrícula', text('plate', c.plate, 'AA-00-AA', 'autocapitalize="characters"')) +
-        row('Ano', intIn('year', c.year, '1995'))
+        row('Ano', intIn('year', c.year, '1997')) +
+        row('Cor', text('color', c.color, 'Vermelho')),
+        '', 'Identificação'
       ) +
       group(
         row('Combustível', select('fuel', objFrom(FUEL_TYPES), c.fuel || 'Gasóleo')) +
-        row('Depósito (L)', dec('tank', c.tank, '60')) +
+        row('Depósito (L)', dec('tank', c.tank, '42')) +
+        row('Cilindrada (cm³)', intIn('cc', c.cc, '1905')) +
+        row('Potência (cv)', intIn('hp', c.hp, '75')) +
         row('Km atuais', intIn('initialKm', c.initialKm, '150000')) +
-        row('1.ª matrícula', date('firstReg', c.firstReg)),
-        'A data da 1.ª matrícula serve para calcular a inspeção e o mês do IUC.'
+        row('1.ª matrícula', date('firstReg', c.firstReg)) +
+        row('N.º de quadro', text('vin', c.vin, 'VIN (opcional)', 'autocapitalize="characters"')),
+        'A data da 1.ª matrícula serve para calcular a inspeção e o mês do IUC.', 'Ficha técnica'
+      ) +
+      group(
+        row('Seguradora', text('insurer', c.insurer, 'Ex.: Fidelidade')) +
+        row('N.º de apólice', text('policy', c.policy, 'Opcional')) +
+        row('Próximo pagamento', date('insuranceDate', c.insuranceDate)) +
+        row('Pagamento', select('insurancePay', INS_PAY, c.insurancePay || 'yearly')) +
+        row('Valor (€)', dec('insuranceCost', c.insuranceCost, '0,00')),
+        'Com a data do próximo pagamento, é criado um lembrete “Pagar seguro” que se repete sozinho.', 'Seguro'
       ) +
       (isNew ? group(row('Criar lembretes de inspeção e IUC', toggle('autoRem', true))) : ''),
     onSubmit: (d, form) => {
       if (!d.name && !d.brand && !d.model) return invalid(form, 'name', 'Dá um nome ou modelo ao carro');
+      const n = (v) => U.parseNum(v);
       const data = {
-        name: d.name.trim(), brand: d.brand.trim(), model: d.model.trim(),
-        plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null,
-        fuel: d.fuel, tank: U.parseNum(d.tank), initialKm: U.parseNum(d.initialKm), firstReg: d.firstReg || null
+        name: d.name.trim(), brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
+        plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
+        fuel: d.fuel, tank: n(d.tank), cc: n(d.cc), hp: n(d.hp), initialKm: n(d.initialKm),
+        firstReg: d.firstReg || null, vin: d.vin.trim().toUpperCase(),
+        insurer: d.insurer.trim(), policy: d.policy.trim(), insuranceDate: d.insuranceDate || null,
+        insurancePay: d.insurancePay, insuranceCost: n(d.insuranceCost)
       };
+      let target;
       if (isNew) {
-        const nc = { id: uid(), createdAt: new Date().toISOString(), ...data };
-        S.cars.push(nc);
-        S.activeCarId = nc.id;
-        if (form.elements.autoRem?.checked && nc.firstReg) {
-          const insp = U.nextInspection(nc.firstReg);
-          const age = (U.fromISO(insp) - U.fromISO(nc.firstReg)) / (365.25 * 86400000);
-          if (insp) S.reminders.push({ id: uid(), carId: nc.id, type: 'inspecao', title: '', dueDate: insp, repeat: age >= 8 ? 'yearly' : 'biennial', notes: 'Data estimada pela regra dos ligeiros de passageiros. Confirma no último certificado de inspeção.', done: false });
-          const iuc = U.nextIUC(nc.firstReg);
-          if (iuc) S.reminders.push({ id: uid(), carId: nc.id, type: 'iuc', title: '', dueDate: iuc, repeat: 'yearly', notes: 'O IUC paga-se durante o mês de aniversário da matrícula (Portal das Finanças).', done: false });
+        target = { id: uid(), createdAt: new Date().toISOString(), ...data };
+        S.cars.push(target);
+        S.activeCarId = target.id;
+        if (form.elements.autoRem?.checked && target.firstReg) {
+          const insp = U.nextInspection(target.firstReg);
+          if (insp) {
+            const age = (U.fromISO(insp) - U.fromISO(target.firstReg)) / (365.25 * 86400000);
+            S.reminders.push({ id: uid(), carId: target.id, type: 'inspecao', title: '', dueDate: insp, repeat: age >= 8 ? 'yearly' : 'biennial', notes: 'Data estimada pela regra dos ligeiros de passageiros. Confirma no último certificado de inspeção.', done: false });
+          }
+          const iuc = U.nextIUC(target.firstReg);
+          if (iuc) S.reminders.push({ id: uid(), carId: target.id, type: 'iuc', title: '', dueDate: iuc, repeat: 'yearly', notes: 'O IUC paga-se durante o mês de aniversário da matrícula (Portal das Finanças).', done: false });
         }
+        if (!ui.tabChosen) ui.tab = 'car';
         toast('Carro adicionado');
       } else {
+        target = existing;
         Object.assign(existing, data);
         toast('Guardado');
       }
+      syncInsuranceReminder(target);
       commit();
     },
     onDelete: isNew ? null : () => {
@@ -603,9 +815,13 @@ function fuelForm(existing) {
         'Preenche dois valores e o terceiro é calculado sozinho.'
       ) +
       group(
-        row('Depósito cheio', toggle('full', isNew ? true : f.full)) +
+        row('Atestei (encheu até cima)', toggle('full', isNew ? true : f.full)) +
         row('Combustível', select('fuelType', objFrom(FUEL_TYPES), f.fuelType || c.fuel || 'Gasóleo')),
-        'Para o consumo ser exato, ativa “Depósito cheio” só quando atestares.'
+        'Não importa se o depósito estava na reserva ou a meio: se encheste até cima, ativa. Os litros que entram são o que o carro gastou desde o último atesto. Se só meteste um valor (ex.: 20 €), desativa.'
+      ) +
+      group(
+        row('Falta registar o anterior', toggle('missed', f.missed)),
+        'Ativa se te esqueceste de registar o abastecimento anterior. Assim esse troço não estraga a média.'
       ) +
       group(`<div class="row block">${area('notes', f.notes)}</div>`),
     onMount: (form) => {
@@ -632,9 +848,11 @@ function fuelForm(existing) {
       if (!l || l <= 0) return invalid(form, 'liters', 'Indica os litros');
       if (t == null && p != null) t = +(l * p).toFixed(2);
       if (t == null) return invalid(form, 'total', 'Indica o total pago');
+      if (c.tank && l > c.tank * 1.05 && !confirm(`Meteste ${U.num(l, 2)} L, mas o depósito leva ${U.num(c.tank, 0)} L. Guardar na mesma?`)) return false;
       const data = {
         date: d.date, km: kmv, liters: l, pricePerL: p ?? +(t / l).toFixed(3), total: t,
-        station: d.station.trim(), full: form.elements.full.checked, fuelType: d.fuelType, notes: d.notes.trim()
+        station: d.station.trim(), full: form.elements.full.checked, missed: form.elements.missed.checked,
+        fuelType: d.fuelType, notes: d.notes.trim()
       };
       if (isNew) S.fuel.push({ id: uid(), carId: c.id, ...data });
       else Object.assign(existing, data);
@@ -690,45 +908,57 @@ function maintForm(existing) {
 
 function suggestDue(type, carId) {
   const c = carById(carId);
-  if (!c?.firstReg) return '';
+  if (!c) return '';
+  if (type === 'seguro' && c.insuranceDate) return c.insuranceDate;
+  if (!c.firstReg) return '';
   if (type === 'inspecao') return U.nextInspection(c.firstReg) || '';
   if (type === 'iuc') return U.nextIUC(c.firstReg) || '';
   return '';
 }
 
-function remForm(existing) {
+function remForm(existing, presetType) {
   const r = existing || {};
   const isNew = !existing;
   const types = Object.fromEntries(Object.entries(REM_TYPES).map(([k, v]) => [k, v.label]));
   const cars = Object.fromEntries(S.cars.map((c) => [c.id, carName(c)]));
   const carId = r.carId || car()?.id;
+  const type = r.type || presetType || 'inspecao';
   openSheet({
     title: isNew ? 'Novo lembrete' : 'Editar lembrete',
     body:
       group(
-        row('Tipo', select('type', types, r.type || 'inspecao')) +
+        row('Tipo', select('type', types, type)) +
         row('Título', text('title', r.title, 'Opcional')) +
         (S.cars.length > 1 ? row('Carro', select('carId', cars, carId)) : `<input type="hidden" name="carId" value="${carId}">`)
       ) +
       group(
-        row('Data limite', date('dueDate', r.dueDate || (isNew ? suggestDue('inspecao', carId) : ''))) +
+        row('Data limite', date('dueDate', r.dueDate || (isNew ? suggestDue(type, carId) : ''))) +
         row('Repetir', select('repeat', REPEATS, r.repeat || 'yearly')),
-        'Para inspeção e IUC, a data é sugerida a partir da 1.ª matrícula do carro.'
+        'Para inspeção, IUC e seguro, a data é sugerida a partir dos dados do carro.'
       ) +
       group(`<div class="row block">${area('notes', r.notes)}</div>`),
     onMount: (form) => {
       const upd = () => {
         const s = suggestDue(form.elements.type.value, form.elements.carId.value);
         if (s && isNew) form.elements.dueDate.value = s;
+        if (isNew && form.elements.type.value === 'seguro') {
+          const c = carById(form.elements.carId.value);
+          if (c?.insurancePay) form.elements.repeat.value = c.insurancePay;
+        }
       };
       form.elements.type.addEventListener('change', upd);
-      form.elements.carId.addEventListener?.('change', upd);
+      form.elements.carId.addEventListener('change', upd);
     },
     onSubmit: (d, form) => {
       if (!d.dueDate) return invalid(form, 'dueDate', 'Indica a data limite');
       const data = { type: d.type, title: d.title.trim(), carId: d.carId, dueDate: d.dueDate, repeat: d.repeat, notes: d.notes.trim() };
       if (isNew) S.reminders.push({ id: uid(), done: false, ...data });
       else Object.assign(existing, data, { done: false });
+      // Mantém os dados do seguro do carro alinhados com o lembrete
+      if (existing?.auto === 'seguro') {
+        const c = carById(existing.carId);
+        if (c) { c.insuranceDate = existing.dueDate; if (REPEAT_MONTHS[existing.repeat] && INS_PAY[existing.repeat]) c.insurancePay = existing.repeat; }
+      }
       toast(isNew ? 'Lembrete criado' : 'Guardado');
       commit();
     },
@@ -744,13 +974,14 @@ function remForm(existing) {
 function markDone(r) {
   const c = carById(r.carId);
   let next = null;
-  if (r.type === 'inspecao' && c?.firstReg) next = U.nextInspection(c.firstReg, U.toISO(new Date(U.fromISO(r.dueDate).getTime() + 86400000)));
-  else if (r.repeat === 'yearly') next = U.addYears(r.dueDate, 1);
-  else if (r.repeat === 'biennial') next = U.addYears(r.dueDate, 2);
+  if (r.type === 'inspecao' && c?.firstReg && r.repeat !== 'none')
+    next = U.nextInspection(c.firstReg, U.toISO(new Date(U.fromISO(r.dueDate).getTime() + 86400000)));
+  else if (REPEAT_MONTHS[r.repeat]) next = U.addMonths(r.dueDate, REPEAT_MONTHS[r.repeat]);
 
-  if (next && r.repeat !== 'none') {
-    S.reminders.push({ ...r, id: uid(), done: true, doneAt: U.todayISO() });
+  if (next) {
+    S.reminders.push({ ...r, id: uid(), auto: undefined, done: true, doneAt: U.todayISO() });
     r.dueDate = next;
+    if (r.auto === 'seguro' && c) c.insuranceDate = next;
     toast(`Feito! Próximo: ${U.dateShort(next)}`);
   } else {
     r.done = true;
@@ -768,17 +999,35 @@ function carPicker() {
         <span><b>${U.esc(carName(c))}</b> ${plate(c.plate)}</span>
         ${c.id === car()?.id ? icon('check', 'accent') : ''}
       </button>`).join('')}</div>
-      <button type="button" class="btn plain wide" data-goto-garage>${icon('car')}Gerir carros</button>`,
+      <button type="button" class="btn plain wide" data-goto-profile>${icon('car')}Gerir carros</button>`,
     onMount: (form) => {
       form.addEventListener('click', (e) => {
         const p = e.target.closest('[data-pick]');
         if (p) { S.activeCarId = p.dataset.pick; closeSheet(); commit(); }
-        if (e.target.closest('[data-goto-garage]')) { closeSheet(); goto('garage'); }
+        if (e.target.closest('[data-goto-profile]')) { closeSheet(); goto('profile'); }
       });
     }
   });
 }
 
+function quickAdd() {
+  openSheet({
+    title: 'Adicionar',
+    body: `<div class="group">
+      <button type="button" class="row pick" data-q="fuel"><span>${tile('fuel', '#FF9500')} Abastecimento</span>${icon('chevronRight', 'sm muted')}</button>
+      <button type="button" class="row pick" data-q="maint"><span>${tile('wrench', '#8E8E93')} Manutenção</span>${icon('chevronRight', 'sm muted')}</button>
+      <button type="button" class="row pick" data-q="rem"><span>${tile('bell', '#FF2D55')} Lembrete</span>${icon('chevronRight', 'sm muted')}</button>
+    </div>`,
+    onMount: (form) => form.addEventListener('click', (e) => {
+      const q = e.target.closest('[data-q]')?.dataset.q;
+      if (q) ({ fuel: fuelForm, maint: maintForm, rem: remForm })[q]();
+    })
+  });
+}
+
+// ------------------------------------------------------------------
+// Conta
+// ------------------------------------------------------------------
 const setBusy = (form, on) => {
   const b = form.querySelector('[type="submit"]');
   if (!b) return;
@@ -787,64 +1036,73 @@ const setBusy = (form, on) => {
 };
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
+async function doAuth(form, login, done) {
+  const email = form.elements.email.value.trim();
+  const pw = form.elements.password.value || '';
+  if (!validEmail(email)) return invalid(form, 'email', 'Email inválido');
+  if (pw.length < 6) return invalid(form, 'password', 'A password precisa de pelo menos 6 caracteres');
+  setBusy(form, true);
+  try {
+    if (login) {
+      await sync.signIn(email, pw);
+      localStorage.removeItem('vitas:guest');
+      done && done();
+      toast('Sessão iniciada');
+    } else {
+      const active = await sync.signUp(email, pw);
+      localStorage.removeItem('vitas:guest');
+      done && done();
+      if (active) toast('Conta criada');
+      else openSheet({
+        title: 'Confirma o email',
+        body: `<div class="card empty"><div class="empty-ico">${icon('cloud')}</div>
+          <h3>Quase pronto!</h3>
+          <p>Enviámos um link para <b>${U.esc(email)}</b>. Abre-o para ativar a conta e depois volta aqui e entra.</p></div>`
+      });
+    }
+  } catch (err) {
+    toast(authError(err));
+    setBusy(form, false);
+  }
+}
+
+async function doForgot(form) {
+  const email = form.elements.email.value.trim();
+  if (!validEmail(email)) return invalid(form, 'email', 'Escreve primeiro o teu email');
+  try { await sync.resetPassword(email); toast('Enviámos um email para recuperares a password'); }
+  catch (err) { toast(authError(err)); }
+}
+
+// Formulário do ecrã de boas-vindas
+function bindAuthForm(form) {
+  form.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-mode]');
+    if (m && m.dataset.mode !== ui.authMode) { ui.authMode = m.dataset.mode; render(); }
+    if (e.target.closest('[data-forgot]')) doForgot(form);
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    doAuth(form, ui.authMode === 'login');
+  });
+}
+
+// Formulário de conta dentro de uma folha (a partir do Perfil)
 function authSheet(mode = 'login') {
   const login = mode === 'login';
   openSheet({
     title: login ? 'Entrar' : 'Criar conta',
     submit: login ? 'Entrar' : 'Criar',
-    body: `<div class="seg">
-        <button type="button" data-mode="login" class="${login ? 'on' : ''}">Entrar</button>
-        <button type="button" data-mode="signup" class="${login ? '' : 'on'}">Criar conta</button>
-      </div>` +
-      group(
-        row('Email', `<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="nome@email.com">`) +
-        row('Password', `<input type="password" name="password" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="${login ? 'A tua password' : 'Mínimo 6 caracteres'}">`),
-        login
-          ? 'Os dados deste telemóvel juntam-se aos da tua conta.'
-          : 'Os dados ficam no telemóvel e também na tua conta. Se apagares a app, basta entrares para os recuperar.'
-      ) +
+    body: authFields(login) +
+      `<p class="group-foot">${login ? 'Os dados deste aparelho juntam-se aos da tua conta.' : 'Os dados ficam no aparelho e também na tua conta.'}</p>` +
       (login ? `<button type="button" class="btn plain wide" data-forgot>Esqueci-me da password</button>` : ''),
     onMount: (form) => {
-      form.addEventListener('click', async (e) => {
+      form.addEventListener('click', (e) => {
         const m = e.target.closest('[data-mode]');
         if (m && m.dataset.mode !== mode) authSheet(m.dataset.mode);
-        if (e.target.closest('[data-forgot]')) {
-          const email = form.elements.email.value.trim();
-          if (!validEmail(email)) return invalid(form, 'email', 'Escreve primeiro o teu email');
-          try { await sync.resetPassword(email); toast('Enviámos um email para recuperares a password'); }
-          catch (err) { toast(authError(err)); }
-        }
+        if (e.target.closest('[data-forgot]')) doForgot(form);
       });
     },
-    onSubmit: (d, form) => {
-      const email = d.email.trim();
-      if (!validEmail(email)) return invalid(form, 'email', 'Email inválido');
-      if ((d.password || '').length < 6) return invalid(form, 'password', 'A password precisa de pelo menos 6 caracteres');
-      setBusy(form, true);
-      (async () => {
-        try {
-          if (login) {
-            await sync.signIn(email, d.password);
-            closeSheet();
-            toast('Sessão iniciada');
-          } else {
-            const active = await sync.signUp(email, d.password);
-            closeSheet();
-            if (active) toast('Conta criada');
-            else openSheet({
-              title: 'Confirma o email',
-              body: `<div class="card empty"><div class="empty-ico">${icon('cloud')}</div>
-                <h3>Quase pronto!</h3>
-                <p>Enviámos um link para <b>${U.esc(email)}</b>. Abre-o para ativar a conta e depois volta aqui e entra.</p></div>`
-            });
-          }
-        } catch (err) {
-          toast(authError(err));
-          setBusy(form, false);
-        }
-      })();
-      return false;
-    }
+    onSubmit: (d, form) => { doAuth(form, login, closeSheet); return false; }
   });
 }
 
@@ -864,28 +1122,52 @@ function newPasswordSheet() {
 }
 
 async function logout() {
-  if (!confirm('Terminar sessão? Os dados ficam guardados na tua conta e saem deste telemóvel.')) return;
+  if (!confirm('Terminar sessão? Os dados ficam guardados na tua conta e saem deste aparelho.')) return;
   try {
     await sync.signOut();
   } catch (err) {
     toast(authError(err));
     return;
   }
+  localStorage.removeItem('vitas:guest');
   S = { ...empty(), settings: S.settings };
   save(S);
+  ui.authMode = 'login';
   render();
   toast('Sessão terminada');
 }
 
+// ------------------------------------------------------------------
+// Instalar no ecrã principal
+// ------------------------------------------------------------------
+async function install() {
+  if (installPrompt) {
+    installPrompt.prompt();
+    try { await installPrompt.userChoice; } catch { /* ignorar */ }
+    installPrompt = null;
+    render();
+  } else installHelp();
+}
+
 function installHelp() {
-  openSheet({
-    title: 'Instalar no iPhone',
-    body: `<ol class="steps">
-      <li><b>Abre o link no Safari</b><small>Tem de ser o Safari (no iOS recente também funciona no Chrome).</small></li>
-      <li><b>Toca em Partilhar</b> ${icon('share', 'inline accent')}<small>O botão com a seta para cima, na barra do browser.</small></li>
+  const ios = `<ol class="steps">
+      <li><b>Abre o link no Safari</b><small>No iOS recente também funciona a partir do Chrome.</small></li>
+      <li><b>Toca em Partilhar</b> ${icon('share', 'inline accent')}<small>O botão com a seta para cima.</small></li>
       <li><b>“Adicionar ao ecrã principal”</b><small>Desliza a lista para baixo se não aparecer logo.</small></li>
-      <li><b>Abre a Vitas pelo ícone</b><small>Fica em ecrã inteiro, funciona offline e pode enviar notificações.</small></li>
-    </ol>`
+      <li><b>Abre a Vitas pelo ícone</b><small>Fica em ecrã inteiro e funciona sem internet.</small></li>
+    </ol>`;
+  const android = `<ol class="steps">
+      <li><b>Abre o link no Chrome</b><small>Também funciona no Samsung Internet e no Edge.</small></li>
+      <li><b>Toca no menu ⋮</b><small>No canto superior direito.</small></li>
+      <li><b>“Instalar app” ou “Adicionar ao ecrã principal”</b><small>Às vezes aparece logo uma barra a sugerir a instalação.</small></li>
+      <li><b>Abre a Vitas pelo ícone</b><small>Fica em ecrã inteiro e funciona sem internet.</small></li>
+    </ol>`;
+  const both = !U.isIOS() && !U.isAndroid();
+  openSheet({
+    title: 'Instalar a Vitas',
+    body: both
+      ? `<p class="group-head">iPhone e iPad</p>${ios}<p class="group-head">Android</p>${android}`
+      : U.isIOS() ? ios : android
   });
 }
 
@@ -894,12 +1176,13 @@ function installHelp() {
 // ------------------------------------------------------------------
 function remEvent(r) {
   const c = carById(r.carId);
+  const m = REPEAT_MONTHS[r.repeat];
   return {
     id: r.id,
     date: r.dueDate,
     title: `${remTitle(r)} · ${carName(c)}${c?.plate ? ` (${c.plate})` : ''}`,
     description: r.notes || 'Lembrete criado na app Vitas.',
-    rrule: r.repeat === 'yearly' ? 'FREQ=YEARLY' : r.repeat === 'biennial' ? 'FREQ=YEARLY;INTERVAL=2' : null
+    rrule: !m ? null : m % 12 === 0 ? `FREQ=YEARLY;INTERVAL=${m / 12}` : `FREQ=MONTHLY;INTERVAL=${m}`
   };
 }
 
@@ -907,8 +1190,7 @@ function openICS(events, filename) {
   const blob = new Blob([U.buildICS(events)], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   if (U.isIOS()) {
-    // No iPhone, abrir o .ics mostra logo o ecrã "Adicionar ao Calendário".
-    window.location.href = url;
+    window.location.href = url; // abre logo o ecrã "Adicionar ao Calendário"
   } else {
     const a = document.createElement('a');
     a.href = url;
@@ -935,7 +1217,7 @@ async function enableNotifs() {
   render();
 }
 
-// Sem servidor não há push "a frio": avisamos quando a app é aberta
+// Sem servidor de push, o aviso é dado quando a app é aberta
 // (uma vez por dia) sobre prazos nos próximos 7 dias.
 async function checkNotify() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1004,9 +1286,10 @@ $('#importInput').addEventListener('change', async (e) => {
 function goto(tab) {
   if (!TABS[tab]) return;
   ui.tab = tab;
+  ui.tabChosen = true;
   localStorage.setItem('vitas:tab', tab);
   render();
-  window.scrollTo({ top: 0 });
+  $('#scroller').scrollTop = 0;
   const main = $('#main');
   main.classList.remove('fade');
   void main.offsetWidth;
@@ -1019,19 +1302,19 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
 }
 
 const actions = {
   goto: (el) => goto(el.dataset.tab),
   'add-car': () => carForm(),
   'edit-car': (el) => carForm(carById(el.dataset.id)),
-  'select-car': (el) => { S.activeCarId = el.dataset.id; commit(); toast(`${carName(car())} selecionado`); },
+  'select-car': (el) => { S.activeCarId = el.dataset.id; commit(); goto('car'); },
   'add-fuel': () => fuelForm(),
   'edit-fuel': (el) => fuelForm(S.fuel.find((x) => x.id === el.dataset.id)),
   'add-maint': () => maintForm(),
   'edit-maint': (el) => maintForm(S.maint.find((x) => x.id === el.dataset.id)),
-  'add-rem': () => remForm(),
+  'add-rem': (el) => remForm(null, el?.dataset?.type),
   'edit-rem': (el) => remForm(S.reminders.find((x) => x.id === el.dataset.id)),
   'done-rem': (el) => markDone(S.reminders.find((x) => x.id === el.dataset.id)),
   'cal-rem': (el) => { const r = S.reminders.find((x) => x.id === el.dataset.id); openICS([remEvent(r)], `vitas-${r.type}.ics`); },
@@ -1040,18 +1323,21 @@ const actions = {
   notif: () => enableNotifs(),
   export: () => exportBackup(),
   import: () => $('#importInput').click(),
+  install: () => install(),
   'install-help': () => installHelp(),
   login: () => authSheet('login'),
   logout: () => logout(),
+  guest: () => { localStorage.setItem('vitas:guest', '1'); render(); },
+  unguest: () => { localStorage.removeItem('vitas:guest'); ui.authMode = 'signup'; render(); },
   'sync-now': () => sync.syncNow(),
   'change-pass': () => newPasswordSheet(),
   wipe: () => {
     if (!confirm(loggedIn()
-      ? 'Apagar TODOS os dados da Vitas, neste telemóvel E na tua conta? Isto não se pode desfazer.'
-      : 'Apagar TODOS os dados da Vitas neste telemóvel? Isto não se pode desfazer.')) return;
+      ? 'Apagar TODOS os dados da Vitas, neste aparelho E na tua conta? Isto não se pode desfazer.'
+      : 'Apagar TODOS os dados da Vitas neste aparelho? Isto não se pode desfazer.')) return;
     if (!confirm('Tens a certeza? Exporta uma cópia antes, se quiseres guardar os dados.')) return;
     const settings = S.settings;
-    S = { ...load(), cars: [], fuel: [], maint: [], reminders: [], activeCarId: null, settings };
+    S = { ...empty(), settings };
     commit();
     toast('Dados apagados');
   }
@@ -1069,19 +1355,19 @@ document.addEventListener('click', (e) => {
 });
 
 $('#backdrop').addEventListener('click', closeSheet);
-$('#carChip').addEventListener('click', () => { if (S.cars.length > 1) carPicker(); else goto('garage'); });
+$('#carChip').addEventListener('click', () => { if (S.cars.length > 1) carPicker(); else goto('profile'); });
 $('#addBtn').addEventListener('click', () => {
   if (!car()) return carForm();
-  ({ fuel: fuelForm, maint: maintForm, rem: remForm, garage: carForm })[ui.tab]();
+  ({ car: quickAdd, fuel: fuelForm, maint: maintForm, rem: remForm, profile: carForm })[ui.tab]();
 });
 document.addEventListener('input', (e) => e.target.closest('.row')?.classList.remove('err'));
 
-// Arrastar a folha para baixo para fechar
+// Arrastar a folha para baixo para fechar (só no telemóvel)
 (() => {
   const sheet = $('#sheet');
   let y0 = null, dy = 0;
   sheet.addEventListener('touchstart', (e) => {
-    if (!e.target.closest('.grabber, .sheet-head')) return;
+    if (window.innerWidth >= 700 || !e.target.closest('.grabber, .sheet-head')) return;
     y0 = e.touches[0].clientY;
     sheet.style.transition = 'none';
   }, { passive: true });

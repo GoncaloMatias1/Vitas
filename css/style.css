@@ -39,17 +39,30 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html { background: var(--bg); }
+/* A página nunca faz scroll: o ecrã é fixo e só a área .scroller desliza.
+   Assim a barra de baixo fica sempre na mesma posição, em qualquer página. */
+html, body { height: 100%; overflow: hidden; }
 body {
   margin: 0;
-  min-height: 100dvh;
+  position: fixed; inset: 0;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
-  padding: calc(var(--safe-t) + 8px) 16px calc(var(--safe-b) + 110px);
-  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
 }
-body.sheet-open { overflow: hidden; }
+.scroller {
+  position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+  padding:
+    calc(var(--safe-t) + 8px)
+    calc(env(safe-area-inset-right, 0px) + 16px)
+    calc(var(--safe-b) + 110px)
+    calc(env(safe-area-inset-left, 0px) + 16px);
+}
+.wrap { max-width: 900px; margin: 0 auto; }
+body.onboarding .scroller { padding-bottom: calc(var(--safe-b) + 30px); }
+body.onboarding .tabbar, body.onboarding #carChip, body.onboarding #addBtn { display: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; text-align: left; }
 
@@ -248,15 +261,16 @@ main.fade { animation: fade 0.28s ease; }
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: calc(var(--safe-b) + 10px); z-index: 20;
   display: flex; gap: 2px; padding: 6px; border-radius: 32px;
-  width: min(calc(100% - 28px), 440px);
+  width: min(calc(100% - 28px), 480px);
   background: var(--glass-strong);
 }
 .tab {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 7px 0 6px; border-radius: 26px; font-size: 10.5px; font-weight: 600; color: var(--muted);
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 7px 0 6px; border-radius: 26px; font-size: 10px; font-weight: 600; color: var(--muted);
   position: relative; transition: background 0.25s, color 0.25s;
 }
 .tab .ico { width: 24px; height: 24px; }
+.tab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .tab.on { color: var(--accent); background: var(--fill); }
 .badge {
   position: absolute; top: 3px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px;
@@ -357,6 +371,71 @@ main.fade { animation: fade 0.28s ease; }
 }
 .toast.show { transform: translate(-50%, 0); }
 
+/* ---------- Ecrãs iniciais ---------- */
+.welcome { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 440px; margin: 8px auto 0; text-align: center; }
+.welcome-img { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 14px 34px rgba(0,0,0,.18); margin-bottom: 4px; }
+.welcome-h { margin: 6px 0 0; font-size: 24px; }
+.welcome-text { margin: 0 0 6px; color: var(--muted); font-size: 16px; line-height: 1.4; }
+.welcome .foot { margin-top: 0; line-height: 1.6; }
+.auth-card { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 14px; }
+.auth-card .seg { margin-top: 0; }
+.auth-card .group { margin-bottom: 8px; }
+.spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--fill); border-top-color: var(--accent); animation: spin .8s linear infinite; margin: 40px 0 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Separador Carro ---------- */
+.car-hero { display: flex; align-items: center; gap: 16px; }
+.car-hero-img { width: 76px; height: 76px; border-radius: 18px; flex: none; box-shadow: 0 6px 16px rgba(0,0,0,.12); }
+.car-hero-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.car-hero-main h2 { margin: 0; font-size: 22px; }
+.car-hero-main small { color: var(--muted); font-size: 14px; }
+.car-thumb { width: 36px; height: 36px; border-radius: 9px; flex: none; }
+.kvs { padding: 6px 16px 10px; }
+.kvs h4 { margin: 10px 0 4px; }
+.kv { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; font-size: 15px; }
+.kv + .kv { border-top: 0.5px solid var(--sep); }
+.kv span { color: var(--muted); white-space: nowrap; }
+.kv b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.kvs .btn.ghost { padding-left: 0; margin-top: 2px; }
+.mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 13px; }
+.small { font-size: 14px; }
+.big i { font-style: normal; font-size: 30px; color: var(--muted); margin-right: 4px; vertical-align: 6px; }
+.group-head { margin: 16px 14px -6px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+.row.pick .tile { margin-right: 6px; vertical-align: middle; }
+.section.first { margin-top: 6px; }
+
+/* ---------- Layout em colunas ---------- */
+.split { display: contents; }
+.pane { display: contents; }
+
+/* Tablet (iPad) e ecrãs largos */
 @media (min-width: 700px) {
-  body { max-width: 640px; margin: 0 auto; }
+  .scroller { padding-left: calc(env(safe-area-inset-left, 0px) + 28px); padding-right: calc(env(safe-area-inset-right, 0px) + 28px); }
+  h1 { font-size: 38px; }
+  .grid { grid-template-columns: repeat(4, 1fr); }
+  .grid .stat.wide { grid-column: span 2; }
+  .stack.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .chart { height: 180px; }
+
+  /* Folhas passam a janelas ao centro */
+  .sheet {
+    left: 50%; right: auto; bottom: auto; top: 50%;
+    width: min(560px, calc(100% - 48px)); max-height: min(86vh, 820px);
+    border-radius: 28px; padding-bottom: 24px;
+    transform: translate(-50%, -46%) scale(0.97); opacity: 0;
+    transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.25s;
+  }
+  .sheet.open { transform: translate(-50%, -50%); opacity: 1; }
+  .sheet:not(.open) { transition: transform 0.25s, opacity 0.2s, visibility 0s 0.25s; }
+  .grabber { visibility: hidden; height: 2px; }
+}
+
+/* iPad na horizontal e computador: duas colunas */
+@media (min-width: 1000px) {
+  .wrap { max-width: 1240px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .pane { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .split .grid { grid-template-columns: 1fr 1fr; }
+  .split .grid .stat.wide { grid-column: span 2; }
+  .stack.cols { grid-template-columns: repeat(3, 1fr); }
 }

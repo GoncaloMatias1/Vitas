@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Vitas</title>
-  <meta name="description" content="Registo de consumos, manutenções e lembretes do teu carro.">
+  <meta name="description" content="Registo de consumos, manutenções e prazos do teu carro.">
   <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,15 +19,20 @@
 <body>
   <div class="bg" aria-hidden="true"><span></span><span></span><span></span></div>
 
-  <header class="top">
-    <div class="top-bar">
-      <button class="chip glass" id="carChip" type="button"></button>
-      <button class="round-btn glass" id="addBtn" type="button" aria-label="Adicionar"></button>
+  <!-- A página não faz scroll: só esta área faz. Assim a barra de baixo
+       fica sempre no mesmo sítio, em qualquer ecrã. -->
+  <div class="scroller" id="scroller">
+    <div class="wrap">
+      <header class="top">
+        <div class="top-bar">
+          <button class="chip glass" id="carChip" type="button"></button>
+          <button class="round-btn glass" id="addBtn" type="button" aria-label="Adicionar"></button>
+        </div>
+        <h1 id="title"></h1>
+      </header>
+      <main id="main"></main>
     </div>
-    <h1 id="title"></h1>
-  </header>
-
-  <main id="main"></main>
+  </div>
 
   <nav class="tabbar glass" id="tabbar"></nav>
 

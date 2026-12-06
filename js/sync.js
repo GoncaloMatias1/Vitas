@@ -61,7 +61,7 @@ export function authError(e) {
  *  onRecovery()-> o utilizador abriu o link de recuperação de password
  */
 export function createSync({ getData, applyData, onChange, onRecovery }) {
-  const st = { user: null, status: 'off', error: null, lastSyncedAt: getMeta().lastSyncedAt || null, ready: false };
+  const st = { user: null, status: 'off', error: null, lastSyncedAt: getMeta().lastSyncedAt || null, ready: false, synced: false };
   let timer = null, busy = false, again = false, rev = 0;
 
   const emit = () => onChange && onChange();
@@ -121,6 +121,7 @@ export function createSync({ getData, applyData, onChange, onRecovery }) {
       st.error = authError(e);
     } finally {
       busy = false;
+      st.synced = true;
       emit();
       if (again) { again = false; syncNow(); }
     }
@@ -187,6 +188,7 @@ export function createSync({ getData, applyData, onChange, onRecovery }) {
       setMeta({ userId: null, lastSyncedAt: null, dirty: false });
       st.user = null;
       st.status = 'off';
+      st.synced = false;
       st.lastSyncedAt = null;
     },
     async deleteCloudData() {

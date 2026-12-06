@@ -1,148 +1,162 @@
 <p align="center">
-  <img src="icons/icon-512.png" width="128" alt="Ícone da Vitas">
+  <img src="icons/icon-512.png" width="120" alt="Ícone da Vitas">
 </p>
 
 <h1 align="center">Vitas</h1>
 
 <p align="center">
-  Registo de consumos, manutenções e prazos do teu carro.<br>
-  Uma web app (PWA) com design ao estilo iOS que se instala no iPhone sem passar pela App Store, com conta opcional para sincronizar os dados.
+  Uma app para registar os consumos, as manutenções e os prazos do carro.<br>
+  Funciona em iPhone, iPad e Android, instala-se a partir do browser e não precisa da App Store nem da Play Store.
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/carro.png" width="200" alt="Separador Carro">
+  <img src="docs/screenshots/consumos.png" width="200" alt="Separador Consumos">
+  <img src="docs/screenshots/lembretes.png" width="200" alt="Separador Lembretes">
+  <img src="docs/screenshots/carro-escuro.png" width="200" alt="Modo escuro">
 </p>
 
 ---
 
-## O que faz
+## Sobre
 
-- **Vários carros:** nome, marca, modelo, matrícula, ano, combustível, capacidade do depósito, quilómetros e data da 1.ª matrícula.
-- **Consumos:** registas cada abastecimento (data, km, posto, litros, preço por litro e total). Basta preencher dois destes três valores e o terceiro é calculado. A app mostra:
-  - consumo médio e último consumo em **L/100 km**
-  - custo por 100 km, gasto do mês, total gasto, preço médio por litro e km registados
-  - gráfico do consumo por atesto e gráfico dos gastos mensais (combustível + manutenção)
-- **Manutenção:** revisões, óleo e filtros, pneus, travões, bateria, reparações e outros, com custo, km e oficina. Mostra os totais por categoria e o custo total do carro.
-- **Lembretes:** inspeção, IUC, seguro, revisão ou outro, com contagem dos dias que faltam.
-  - Ao criar um carro com a data da 1.ª matrícula, a app sugere logo a **próxima inspeção** e o **mês do IUC**.
-  - **Calendário:** exporta os lembretes para o Calendário do iPhone, com alertas 7 dias antes e na véspera.
-  - **Notificações:** com a app instalada, avisa-te quando a abres e há um prazo nos próximos 7 dias.
-  - Ao marcar um lembrete como “Feito”, ele passa automaticamente para a data seguinte (todos os anos ou de 2 em 2).
-- **Cópia de segurança:** exporta e restaura todos os dados num ficheiro `.json`.
-- **Conta opcional** (email + password) para guardar os dados na cloud e recuperá-los noutro telemóvel.
-- **Modo claro e escuro**, funciona **offline** e não tem anúncios.
+A Vitas é uma **Progressive Web App (PWA)** feita para quem quer saber quanto gasta o carro e não quer falhar a inspeção, o IUC ou o pagamento do seguro. O visual segue o estilo do iOS, com cartões de vidro desfocado, barra de separadores flutuante e modo escuro.
 
-## Como se calcula o consumo
+O nome e o ícone vêm de um Suzuki Vitara vermelho, o carro que deu origem à app.
 
-A app usa o **método do depósito cheio**, que é o mais fiável:
+## Funcionalidades
 
-1. Ativa “Depósito cheio” sempre que atestares.
-2. Entre dois atestos, a app soma os litros metidos (incluindo abastecimentos parciais pelo meio) e divide pelos km percorridos.
+### 🚙 Carro
+- Vários carros por conta, com ficha completa: marca, modelo, versão, matrícula, ano, cor, combustível, depósito, cilindrada, potência, data da 1.ª matrícula e n.º de quadro.
+- Resumo rápido: quilómetros, consumo médio, gasto total e custo por km.
+- Próximos prazos (inspeção, IUC, seguro e revisão) num só sítio.
+- Dados do seguro: seguradora, apólice, valor e periodicidade de pagamento.
 
-Por isso precisas de pelo menos **dois atestos** para ver o primeiro valor.
+### ⛽ Consumos
+- Registo de cada abastecimento: data, km, posto, litros, preço por litro e total. Preenchendo dois destes três valores, o terceiro é calculado.
+- Consumo médio e último consumo em **L/100 km**, custo por 100 km, gasto do mês e preço médio.
+- Gráfico do consumo em cada atesto e gráfico dos gastos mensais (combustível + manutenção).
 
-## Regras portuguesas usadas
+### 🔧 Manutenção
+- Revisões, óleo e filtros, pneus, travões, bateria, reparações e outros, com custo, km e oficina.
+- Totais por categoria e custo total do carro.
 
-- **Inspeção (ligeiros de passageiros):** a primeira é 4 anos após a 1.ª matrícula, depois de 2 em 2 anos até aos 8 anos, e a partir daí todos os anos. A data é uma **estimativa**: confirma no teu último certificado de inspeção.
-- **IUC:** paga-se no mês de aniversário da matrícula. O lembrete fica para o último dia desse mês.
+### 🔔 Lembretes
+- Inspeção, IUC, seguro, revisão ou outro, com contagem dos dias que faltam.
+- Repetição mensal, trimestral, semestral, anual ou de 2 em 2 anos. Ao marcar "Feito", o lembrete passa sozinho para a data seguinte.
+- Datas sugeridas automaticamente:
+  - **Inspeção:** ligeiros de passageiros fazem a primeira aos 4 anos, depois de 2 em 2 anos até aos 8, e a partir daí todos os anos.
+  - **IUC:** paga-se no mês de aniversário da matrícula.
+  - **Seguro:** a partir da data do próximo pagamento indicada na ficha do carro.
+- Exportação para o calendário do telemóvel (`.ics`), com alertas 7 dias antes e na véspera.
+- Notificações quando a app é aberta e há um prazo nos próximos 7 dias.
 
-## Conta e onde ficam os dados
+### 👤 Conta e dados
+- Conta opcional com email e password. Os dados ficam sincronizados e recuperam-se em qualquer aparelho.
+- Funciona sem internet. As alterações são enviadas quando houver ligação.
+- Exportar e restaurar uma cópia de segurança em `.json`.
 
-A Vitas é **local-first**: os dados vivem sempre no telemóvel, por isso a app funciona sem internet. Usar conta é **opcional**:
+## Como é calculado o consumo
 
-- **Sem conta:** os dados ficam só no telemóvel (`localStorage`).
-- **Com conta (email + password):** os dados são também sincronizados com o [Supabase](https://supabase.com). Se apagares a app, mudares de telemóvel ou usares dois aparelhos, basta entrares para teres tudo de volta.
+A Vitas usa o **método do atesto**, o mais fiável para medir consumos reais.
+
+Quando se enche o depósito **até cima**, os litros que entram são exatamente o combustível gasto desde o atesto anterior. Não importa se o depósito estava na reserva, a meio ou quase cheio.
+
+> **Exemplo:** num depósito de 42 L, se o carro chega à reserva e leva 32 L até encher, então gastou 32 L desde o último atesto. Com 400 km percorridos, o consumo é 32 ÷ 400 × 100 = **8,0 L/100 km**.
+
+- **Abastecimento parcial** (por exemplo, 20 €): fica guardado e os litros contam para o troço seguinte, mas o consumo só é calculado no próximo atesto.
+- **Abastecimento esquecido:** a opção "Falta registar o anterior" recomeça o cálculo, para esse troço não estragar a média.
+- **Antes do segundo atesto:** é mostrada uma estimativa (≈) com base em todos os registos.
+
+## Instalar
+
+Abre o link da app e adiciona-a ao ecrã principal:
+
+| iPhone / iPad | Android |
+|---|---|
+| 1. Abrir no **Safari** | 1. Abrir no **Chrome** |
+| 2. Tocar em **Partilhar** | 2. Tocar no menu **⋮** |
+| 3. **Adicionar ao ecrã principal** | 3. **Instalar app** |
+
+A partir daí abre em ecrã inteiro, como uma app normal. As atualizações chegam sozinhas: não é preciso reinstalar.
+
+<p align="center">
+  <img src="docs/screenshots/ipad.png" width="720" alt="Vitas no iPad">
+</p>
+
+## Privacidade e dados
+
+- **Sem conta:** os dados ficam apenas no aparelho (`localStorage`).
+- **Com conta:** os dados também são guardados no [Supabase](https://supabase.com), numa linha por utilizador. As regras de **Row Level Security** impedem que alguém veja os dados de outra pessoa.
+- Não há anúncios, rastreio nem partilha de dados com terceiros.
 
 | Situação | Sem conta | Com conta |
 |---|---|---|
-| Atualização da app | ✅ Mantém | ✅ Mantém |
-| Apagar e reinstalar a app | ❌ Perde (usa a cópia de segurança) | ✅ Recupera ao entrar |
-| Usar noutro telemóvel | Só com o ficheiro de cópia | ✅ Automático |
+| Atualização da app | ✅ Mantém os dados | ✅ Mantém os dados |
+| Apagar e reinstalar | ❌ Só com cópia de segurança | ✅ Recupera ao entrar |
+| Outro telemóvel | ❌ Só com cópia de segurança | ✅ Automático |
 
-Também há sempre a opção **Garagem → Exportar cópia**, que gera um ficheiro `.json` para guardar no iCloud Drive.
+## Tecnologia
 
-### Como funciona a sincronização
+- HTML, CSS e JavaScript (ES modules), **sem frameworks nem passo de build**
+- Service worker para funcionar offline e atualizar sozinha
+- [Supabase](https://supabase.com) (Auth + Postgres) para contas e sincronização, através do [`supabase-js`](https://github.com/supabase/supabase-js), incluído no repositório
+- Alojamento estático no GitHub Pages
 
-- Cada utilizador tem **uma linha** na tabela `user_data`, com todos os dados em JSON.
-- As alterações são enviadas 1,5 s depois de guardares. A app também sincroniza quando abre e quando volta a ter rede.
-- Se o mesmo utilizador mudar dados em dois aparelhos sem rede, os registos são **juntados** pelo id.
-- As regras **RLS** garantem que cada pessoa só lê e escreve a própria linha.
+### Estrutura
 
-### Configurar o Supabase (já está feito para este projeto)
-
-1. Cria um projeto no Supabase com RLS ativo.
-2. No **SQL Editor**, cria a tabela e as regras:
-
-```sql
-create table public.user_data (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  data jsonb not null,
-  updated_at timestamptz not null default now()
-);
-alter table public.user_data enable row level security;
-grant select, insert, update, delete on public.user_data to authenticated;
-create policy "ver os meus dados" on public.user_data for select to authenticated using ((select auth.uid()) = user_id);
-create policy "criar os meus dados" on public.user_data for insert to authenticated with check ((select auth.uid()) = user_id);
-create policy "editar os meus dados" on public.user_data for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
-create policy "apagar os meus dados" on public.user_data for delete to authenticated using ((select auth.uid()) = user_id);
+```
+├── index.html               página única da app
+├── manifest.webmanifest     nome, ícones e cores para instalar
+├── sw.js                    service worker (offline e atualizações)
+├── css/style.css            estilos (iOS, modo escuro, telemóvel/tablet)
+├── js/
+│   ├── app.js               interface, separadores e formulários
+│   ├── store.js             armazenamento local
+│   ├── sync.js              login e sincronização com o Supabase
+│   ├── config.js            URL e chave pública do Supabase
+│   ├── utils.js             formatação, consumos, regras PT e calendário
+│   ├── icons.js             ícones SVG
+│   └── vendor/supabase.js   biblioteca supabase-js
+├── supabase/schema.sql      tabela e regras de segurança
+├── .github/workflows/       tarefa que evita a pausa do Supabase
+├── icons/                   ícone da app
+└── docs/screenshots/        imagens deste README
 ```
 
-3. Em `js/config.js`, preenche o **Project URL** e a **publishable key** (`sb_publishable_...`). Estes valores são públicos. **Nunca** ponhas no código a *secret key* nem a password da base de dados.
-4. Em **Authentication → URL Configuration**, põe o link da app (GitHub Pages) em **Site URL** e em **Redirect URLs**. É para lá que levam os emails de confirmação e de recuperação de password.
+## Desenvolvimento
 
-> **Plano grátis:** o Supabase pausa projetos sem atividade durante 7 dias. Os dados não se perdem (retomas no dashboard) e a app continua a funcionar com os dados locais entretanto.
-
-## Instalar no iPhone
-
-1. Abre o link da app no **Safari**.
-2. Toca em **Partilhar** (o quadrado com a seta para cima).
-3. Escolhe **“Adicionar ao ecrã principal”**.
-4. Abre a Vitas pelo ícone. Fica em ecrã inteiro, como uma app normal.
-
-Para partilhar com amigos, basta enviares-lhes o link.
-
-## Publicar (GitHub Pages, grátis)
-
-A app é só HTML, CSS e JavaScript, sem passo de *build*.
-
-1. Faz push para o GitHub.
-2. No repositório, vai a **Settings → Pages**.
-3. Em *Source* escolhe **Deploy from a branch**, depois a branch `main` e a pasta `/ (root)`.
-4. Ao fim de um minuto, a app fica disponível em `https://<o-teu-utilizador>.github.io/Vitas/`.
-
-Sempre que mudares ficheiros, **aumenta a versão** em `sw.js` (`const CACHE = 'vitas-v2'`, etc.) para os telemóveis apanharem a nova versão.
-
-## Correr localmente
+### Correr localmente
 
 ```bash
+git clone https://github.com/GoncaloMatias1/Vitas.git
 cd Vitas
 python3 -m http.server 8000
-# abre http://localhost:8000
+# abrir http://localhost:8000
 ```
 
-Para testar no iPhone na mesma rede Wi-Fi, abre `http://<ip-do-mac>:8000`. O service worker e as notificações só funcionam em HTTPS (ou em `localhost`), por isso testa essas partes depois de publicares no GitHub Pages.
+O service worker e as notificações precisam de HTTPS (ou `localhost`).
 
-## Estrutura
+### Usar o teu próprio Supabase
 
-```
-Vitas/
-├── index.html            # página única da app
-├── manifest.webmanifest  # nome, ícones e cores para instalar como app
-├── sw.js                 # service worker (offline + atualizações)
-├── css/style.css         # design ao estilo iOS (vidro, modo escuro)
-├── js/
-│   ├── app.js            # interface, separadores e formulários
-│   ├── store.js          # gravar e ler dados (localStorage)
-│   ├── sync.js           # login e sincronização com o Supabase
-│   ├── config.js         # URL e chave pública do Supabase
-│   ├── vendor/supabase.js# biblioteca supabase-js (cópia local, funciona offline)
-│   ├── utils.js          # formatação, consumos, regras PT, calendário .ics
-│   └── icons.js          # ícones SVG
-└── icons/                # ícone da app (jipe vermelho) em SVG e PNG
-```
+1. Cria um projeto em [supabase.com](https://supabase.com).
+2. No **SQL Editor**, corre o ficheiro [`supabase/schema.sql`](supabase/schema.sql).
+3. Em `js/config.js`, coloca o **Project URL** e a **publishable key**. Estes dois valores são públicos por natureza. A *secret key* e a password da base de dados **nunca** devem ir para o código.
+4. Em **Authentication → URL Configuration**, adiciona o endereço da app a **Site URL** e **Redirect URLs**.
+5. No workflow `.github/workflows/keepalive.yml`, troca o URL e a chave pelos teus.
 
-## Limitações conhecidas
+### Publicar
 
-- **Notificações no iPhone:** só funcionam com a app instalada no ecrã principal (iOS 16.4 ou mais recente). Sem servidor, o aviso aparece quando abres a app. Para alertas garantidos, usa o botão **Calendário**.
-- **Exportar para o Calendário:** no iPhone abre o ecrã “Adicionar ao Calendário”. Se não abrir dentro da app instalada, experimenta no Safari.
-- **Liquid Glass:** o visual é imitado com CSS (`backdrop-filter`). Não usa as APIs nativas da Apple, que só existem em apps nativas.
+O site é estático. No GitHub: **Settings → Pages →** branch `main`, pasta `/ (root)`.
+
+Ao publicar uma nova versão, aumenta o número em `sw.js` (`const CACHE = 'vitas-vN'`), para os aparelhos descartarem a cache antiga.
+
+## Limitações
+
+- **Notificações no iPhone:** só funcionam com a app instalada no ecrã principal (iOS 16.4 ou mais recente). Sem servidor de push, o aviso aparece ao abrir a app. Para alertas garantidos, usa a exportação para o calendário.
+- **Plano grátis do Supabase:** os projetos são pausados após 7 dias sem atividade. O workflow `keepalive` evita isso. Se acontecer, os dados mantêm-se e o projeto retoma-se no dashboard.
+- **Efeito de vidro:** é feito com CSS (`backdrop-filter`), não com as APIs nativas da Apple.
 
 ---
 
-Feito por Gonçalo Matias.
+<p align="center">Feito por <a href="https://github.com/GoncaloMatias1">Gonçalo Matias</a></p>

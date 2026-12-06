@@ -32,6 +32,12 @@ export const addYears = (iso, n) => {
   if (t.getMonth() !== d.getMonth()) t.setDate(0); // 29 fev
   return toISO(t);
 };
+export const addMonths = (iso, n) => {
+  const d = fromISO(iso);
+  const t = new Date(d.getFullYear(), d.getMonth() + n, d.getDate());
+  if (t.getDate() !== d.getDate()) t.setDate(0); // fim de mês
+  return toISO(t);
+};
 export const endOfMonth = (y, m) => toISO(new Date(y, m + 1, 0));
 export const daysUntil = (iso) => Math.round((fromISO(iso) - fromISO(todayISO())) / 86400000);
 
@@ -88,14 +94,19 @@ export function nextIUC(firstReg, after = todayISO()) {
   return due;
 }
 
-// ---------- Consumos (método de depósito cheio) ----------
-// O consumo só é exato entre dois atestos: soma os litros desde o último
-// depósito cheio e divide pelos km percorridos.
+// ---------- Consumos (método do atesto) ----------
+// Sempre que se enche o depósito até cima ("atesto"), os litros que entram
+// são exatamente o que o carro gastou desde o atesto anterior, não importa
+// se estava na reserva ou a meio. Por isso o consumo de cada troço é:
+//   litros metidos desde o atesto anterior (incluindo parciais) / km x 100
+// Se faltar registar um abastecimento ("missed"), a cadeia recomeça.
+// Sem dois atestos, mostra-se uma estimativa com todos os registos.
 export function fuelStats(entries) {
   const s = [...entries].sort((a, b) => a.km - b.km || a.date.localeCompare(b.date));
   const seg = new Map();
   let lastFull = -1, totL = 0, totD = 0, totC = 0;
   for (let i = 0; i < s.length; i++) {
+    if (s[i].missed) lastFull = -1;
     if (!s[i].full) continue;
     if (lastFull >= 0) {
       let L = 0, C = 0;
@@ -111,11 +122,19 @@ export function fuelStats(entries) {
   const withSeg = s.filter((e) => seg.has(e.id));
   const last = withSeg.length ? seg.get(withSeg[withSeg.length - 1].id) : null;
   const kms = s.map((e) => e.km).filter((n) => n != null);
+  let est = null, estCost = null;
+  if (!totD && s.length >= 2) {
+    const d = s[s.length - 1].km - s[0].km;
+    const L = s.slice(1).reduce((a, e) => a + (+e.liters || 0), 0);
+    const C = s.slice(1).reduce((a, e) => a + (+e.total || 0), 0);
+    if (d > 0 && L > 0) { est = (L / d) * 100; estCost = (C / d) * 100; }
+  }
   return {
     seg,
     series: withSeg.map((e) => ({ date: e.date, v: seg.get(e.id).l100 })),
-    avg: totD ? (totL / totD) * 100 : null,
-    avgCost: totD ? (totC / totD) * 100 : null,
+    avg: totD ? (totL / totD) * 100 : est,
+    avgCost: totD ? (totC / totD) * 100 : estCost,
+    estimated: !totD && est != null,
     last: last ? last.l100 : null,
     totalSpent: s.reduce((a, e) => a + (+e.total || 0), 0),
     totalLiters: s.reduce((a, e) => a + (+e.liters || 0), 0),
@@ -159,6 +178,7 @@ export function buildICS(events) {
 
 export const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isAndroid = () => /Android/i.test(navigator.userAgent);
 export const isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
