@@ -191,6 +191,18 @@ export function createSync({ getData, applyData, onChange, onRecovery }) {
       st.synced = false;
       st.lastSyncedAt = null;
     },
+    // Apaga a conta e todos os dados na cloud (perfil, amizades, carros partilhados)
+    async deleteAccount() {
+      clearTimeout(timer);
+      const { error } = await sb().rpc('delete_my_account');
+      if (error) throw error;
+      try { await sb().auth.signOut({ scope: 'local' }); } catch { /* a sessão já não existe */ }
+      setMeta({ userId: null, lastSyncedAt: null, dirty: false });
+      st.user = null;
+      st.status = 'off';
+      st.synced = false;
+      st.lastSyncedAt = null;
+    },
     async deleteCloudData() {
       const { error } = await sb().from('user_data').delete().eq('user_id', st.user.id);
       if (error) throw error;

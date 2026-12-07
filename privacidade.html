@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Política de privacidade · Vitas</title>
+  <meta name="description" content="Que dados a Vitas guarda, onde, e como os podes ver, exportar ou apagar.">
+  <link rel="icon" type="image/png" href="icons/favicon.png">
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <style>
+    :root { --bg: #F2F2F7; --card: #fff; --text: #1C1C1E; --muted: #6E6E73; --accent: #FF3B30; --sep: rgba(60,60,67,.14); color-scheme: light dark; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #000; --card: #1C1C1E; --text: #F5F5F7; --muted: #98989F; --accent: #FF453A; --sep: rgba(84,84,88,.5); } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+    main { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 48px); }
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+    header img { width: 56px; height: 56px; border-radius: 13px; }
+    h1 { font-size: 30px; line-height: 1.15; margin: 0; }
+    .date { color: var(--muted); font-size: 14px; margin: 6px 0 22px; }
+    section { background: var(--card); border-radius: 18px; padding: 6px 20px 10px; margin: 14px 0; }
+    h2 { font-size: 18px; margin: 14px 0 4px; }
+    p, li { color: var(--text); }
+    ul { padding-left: 20px; margin: 6px 0 10px; }
+    li { margin: 4px 0; }
+    a { color: var(--accent); }
+    .muted { color: var(--muted); font-size: 14px; }
+    .back { display: inline-block; margin-top: 20px; font-weight: 600; text-decoration: none; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icons/icon-192.png" alt="">
+    <h1>Política de privacidade</h1>
+  </header>
+  <p class="date">Última atualização: 7 de dezembro de 2026</p>
+
+  <section>
+    <h2>Resumo</h2>
+    <ul>
+      <li>A Vitas guarda só o que tu escreves sobre os teus carros, para te mostrar consumos, custos e prazos.</li>
+      <li>Não há anúncios, rastreio, cookies de publicidade nem venda de dados.</li>
+      <li>Podes usar a app sem conta. Nesse caso, os dados ficam só no teu aparelho.</li>
+      <li>Com conta, podes exportar os teus dados ou apagar a conta a qualquer momento, dentro da própria app.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Quem é responsável</h2>
+    <p>A Vitas é um projeto pessoal e gratuito de Gonçalo Matias, em Portugal, com código aberto no
+      <a href="https://github.com/GoncaloMatias1/Vitas" rel="noopener">GitHub</a>.
+      Para qualquer pedido sobre os teus dados, contacta-me através da
+      <a href="https://github.com/GoncaloMatias1" rel="noopener">página do GitHub</a>.</p>
+  </section>
+
+  <section>
+    <h2>Que dados são guardados</h2>
+    <ul>
+      <li><b>Conta (opcional):</b> email e password. A password é guardada cifrada pelo Supabase e nunca fica visível, nem para mim.</li>
+      <li><b>Carros e registos:</b> o que escreves na app, como os dados do carro, os abastecimentos, os carregamentos, as manutenções, os lembretes, os dados do seguro e as fotos dos carros que escolheres.</li>
+      <li><b>Perfil de amigos (opcional):</b> nome de utilizador e, se quiseres, um nome a mostrar.</li>
+      <li><b>Dados técnicos:</b> o Supabase (base de dados e contas) e o GitHub Pages (alojamento do site) podem registar dados técnicos como o endereço IP e a data dos acessos, por razões de segurança e funcionamento.</li>
+    </ul>
+    <p class="muted">A app não usa a tua localização, os contactos nem outros dados do telemóvel. As notificações e o calendário só funcionam se os autorizares.</p>
+  </section>
+
+  <section>
+    <h2>Onde ficam</h2>
+    <ul>
+      <li><b>Sem conta:</b> só no armazenamento local do teu browser ou app. Se apagares a app, esses dados apagam-se.</li>
+      <li><b>Com conta:</b> também numa base de dados do <a href="https://supabase.com/privacy" rel="noopener">Supabase</a>, em servidores na União Europeia (Irlanda).
+        As regras da base de dados garantem que cada conta só consegue ler e alterar os próprios dados.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Para que são usados</h2>
+    <p>Só para a app funcionar: mostrar-te os teus dados, sincronizá-los entre aparelhos e partilhar com amigos o que escolheres.
+      Os dados não são usados para publicidade, perfis comerciais ou treino de modelos, e não são vendidos nem cedidos a terceiros.
+      A base legal é a execução do serviço que pedes ao criar conta.</p>
+  </section>
+
+  <section>
+    <h2>Amigos e partilha</h2>
+    <ul>
+      <li>Qualquer pessoa com conta consegue encontrar o teu nome de utilizador para te enviar um pedido de amizade.</li>
+      <li>Os teus amigos só veem os carros que partilhares e só os campos que ligares: foto, matrícula, ficha técnica, quilómetros, consumo médio e gastos.</li>
+      <li>Abastecimentos, manutenções, lembretes, seguro e email <b>nunca</b> são partilhados.</li>
+      <li>Podes deixar de partilhar ou remover um amigo a qualquer momento.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Os teus direitos (RGPD)</h2>
+    <ul>
+      <li><b>Acesso e portabilidade:</b> em Perfil → Exportar cópia recebes todos os teus dados num ficheiro.</li>
+      <li><b>Retificação:</b> podes editar qualquer registo na app.</li>
+      <li><b>Apagamento:</b> em Perfil → Apagar conta, a conta e todos os dados na cloud são apagados de imediato e de forma definitiva.</li>
+      <li><b>Queixa:</b> podes apresentar queixa à <a href="https://www.cnpd.pt" rel="noopener">CNPD</a> (Comissão Nacional de Proteção de Dados).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Quanto tempo são guardados</h2>
+    <p>Enquanto tiveres conta. Ao apagares a conta, os teus dados saem da base de dados.</p>
+  </section>
+
+  <section>
+    <h2>Alterações</h2>
+    <p>Se esta política mudar, a data no topo é atualizada. Mudanças importantes são avisadas na app.</p>
+  </section>
+
+  <a class="back" href="./">← Voltar à Vitas</a>
+</main>
+</body>
+</html>

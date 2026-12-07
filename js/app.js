@@ -136,8 +136,13 @@ function commit() {
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
 const plate = (p) => (p ? `<span class="plate"><b>P</b><span>${U.esc(p)}</span></span>` : '');
 // Duas colunas lado a lado em ecrãs largos (iPad na horizontal); uma por baixo da outra no telemóvel.
-const carImg = (c, cls) =>
-  `<img src="${c?.photo || 'icons/icon-192.png'}" alt="" class="${cls}${c?.photo ? ' photo' : ''}">`;
+// Só aceita fotos guardadas pela própria app (imagem em base64). Assim, dados
+// vindos de outra pessoa (amigos) nunca conseguem injetar código na página.
+const safePhoto = (p) => (typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : null);
+const carImg = (c, cls) => {
+  const p = safePhoto(c?.photo);
+  return `<img src="${p || 'icons/icon-192.png'}" alt="" class="${cls}${p ? ' photo' : ''}">`;
+};
 const split = (a, b) => `<div class="split"><div class="pane">${a}</div><div class="pane">${b}</div></div>`;
 
 function emptyState(ic, title, text, action, btn) {
@@ -317,7 +322,7 @@ function viewAuth() {
       ${login ? `<button type="button" class="btn ghost wide" data-forgot>Esqueci-me da password</button>` : ''}
     </form>
     <button class="btn ghost wide" data-action="guest">Continuar sem conta</button>
-    <p class="foot">Sem conta, os dados ficam só neste aparelho.</p>
+    <p class="foot">Sem conta, os dados ficam só neste aparelho.<br>Ao criar conta aceitas a <a href="privacidade.html" target="_blank" rel="noopener">política de privacidade</a>.</p>
   </div>`;
 }
 
@@ -374,7 +379,7 @@ function viewCar(c) {
     kv('Marca', U.esc(c.brand)),
     kv('Modelo', U.esc(c.model)),
     kv('Versão', U.esc(c.version)),
-    kv('Ano', c.year),
+    kv('Ano', c.year ? U.esc(c.year) : ''),
     kv('1.ª matrícula', c.firstReg ? U.dateLong(c.firstReg) : ''),
     kv(isEV(c) ? 'Energia' : 'Combustível', U.esc(c.fuel)),
     kv('Depósito', c.tank && usesFuel(c) ? `${U.num(c.tank, 0)} L` : ''),
@@ -426,7 +431,7 @@ function viewCar(c) {
       </button>
       <div class="car-hero-main">
         <h2>${U.esc(carName(c))}</h2>
-        <small>${U.esc([c.brand, c.model, c.version].filter(Boolean).join(' ') || '—')}${c.year ? ' · ' + c.year : ''}</small>
+        <small>${U.esc([c.brand, c.model, c.version].filter(Boolean).join(' ') || '—')}${c.year ? ' · ' + U.esc(c.year) : ''}</small>
         ${plate(c.plate)}
       </div>
     </div>
@@ -736,6 +741,7 @@ function accountSection() {
     <button class="item" data-action="sync-now">${tile('cloud', '#34C759')}<span class="item-main"><b>Sincronizar agora</b></span></button>
     <button class="item" data-action="change-pass">${tile('key', '#FF9500')}<span class="item-main"><b>Mudar password</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="logout">${tile('logout', '#8E8E93')}<span class="item-main"><b>Terminar sessão</b></span></button>
+    <button class="item" data-action="delete-account">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>
   </div>`;
 }
 
@@ -777,9 +783,10 @@ function viewProfile() {
   <h4 class="section">Mais</h4>
   <div class="card list">
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.5.2</p>`;
+  <p class="foot">Vitas 1.6</p>`;
   return split(a, b);
 }
 
@@ -1599,6 +1606,36 @@ function newPasswordSheet() {
   });
 }
 
+function deleteAccountSheet() {
+  openSheet({
+    title: 'Apagar conta',
+    submit: 'Apagar',
+    body: `<div class="card note">${icon('info', 'red')}<p>Isto apaga <b>para sempre</b> a tua conta e tudo o que está guardado na cloud: carros, abastecimentos, manutenções, lembretes, o teu perfil, as amizades e os carros partilhados. Não dá para desfazer.</p></div>
+      <button type="button" class="btn plain wide" data-export-first>${icon('share')}Exportar uma cópia antes</button>` +
+      group(row('Escreve APAGAR', `<input type="text" name="confirm" autocapitalize="characters" autocomplete="off" placeholder="APAGAR">`),
+        `Conta: ${U.esc(sync.state.user?.email || '')}`),
+    onMount: (form) => form.addEventListener('click', (e) => { if (e.target.closest('[data-export-first]')) exportBackup(); }),
+    onSubmit: (d, form) => {
+      if (d.confirm.trim().toUpperCase() !== 'APAGAR') return invalid(form, 'confirm', 'Escreve APAGAR para confirmar');
+      setBusy(form, true);
+      sync.deleteAccount()
+        .then(() => {
+          closeSheet();
+          localStorage.removeItem('vitas:guest');
+          social.forgetShares();
+          ui.pendingFriends = 0;
+          S = { ...empty(), settings: S.settings };
+          save(S);
+          ui.authMode = 'signup';
+          render();
+          toast('Conta apagada');
+        })
+        .catch((err) => { toast(authError(err)); setBusy(form, false); });
+      return false;
+    }
+  });
+}
+
 async function logout() {
   if (!confirm('Terminar sessão? Os dados ficam guardados na tua conta e saem deste aparelho.')) return;
   try {
@@ -1866,7 +1903,8 @@ async function friendCarsSheet(f) {
   try { cars = await social.friendCars(p.id); }
   catch (err) { toast(authError(err)); return friendsSheet(); }
   const kv = (label, value) => (value == null || value === '' ? '' : `<div class="kv"><span>${label}</span><b>${value}</b></div>`);
-  const carCard = ({ data: d }) => {
+  const carCard = ({ data }) => {
+    const d = data && typeof data === 'object' ? data : {};
     const cons = d.consumption
       ? [d.consumption.fuel ? `${d.consumption.fuel.estimated ? '≈ ' : ''}${U.num(d.consumption.fuel.avg, 1)} L/100 km` : '',
          d.consumption.elec ? `${d.consumption.elec.estimated ? '≈ ' : ''}${U.num(d.consumption.elec.avg, 1)} kWh/100 km` : '']
@@ -1876,7 +1914,7 @@ async function friendCarsSheet(f) {
       <div class="car-hero">
         ${carImg({ photo: d.photo }, 'car-hero-img')}
         <div class="car-hero-main"><h2>${U.esc(d.name)}</h2>
-          <small>${U.esc([d.brand, d.model, d.version].filter(Boolean).join(' ') || '—')}${d.year ? ' · ' + d.year : ''}</small>
+          <small>${U.esc([d.brand, d.model, d.version].filter(Boolean).join(' ') || '—')}${d.year ? ' · ' + U.esc(d.year) : ''}</small>
           ${plate(d.plate)}</div>
       </div>
       <div class="kvs flat">
@@ -1885,7 +1923,7 @@ async function friendCarsSheet(f) {
         ${cons ? kv('Consumo médio', cons) : ''}
         ${d.costs ? kv('Gasto (energia + manutenção)', U.eur(d.costs.energy + d.costs.maint)) : ''}
         ${d.costs?.perKm ? kv('Custo por km', U.num(d.costs.perKm, 2) + ' €/km') : ''}
-        ${d.specs ? Object.entries(d.specs).map(([k, v]) => kv(U.esc(k), U.esc(v))).join('') : ''}
+        ${d.specs && typeof d.specs === 'object' ? Object.entries(d.specs).slice(0, 20).map(([k, v]) => kv(U.esc(k), U.esc(v))).join('') : ''}
       </div>
     </div>`;
   };
@@ -2110,6 +2148,7 @@ const actions = {
   'sync-now': () => sync.syncNow(),
   'change-pass': () => newPasswordSheet(),
   friends: () => friendsSheet(),
+  'delete-account': () => deleteAccountSheet(),
   'share-car': (el) => shareSheet(carById(el.dataset.id)),
   wipe: () => {
     if (!confirm(loggedIn()

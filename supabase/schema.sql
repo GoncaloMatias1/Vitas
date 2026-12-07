@@ -107,3 +107,32 @@ create policy "atualizar os meus carros" on public.shared_cars for update to aut
   using ((select auth.uid()) = owner_id) with check ((select auth.uid()) = owner_id);
 create policy "deixar de partilhar" on public.shared_cars for delete to authenticated
   using ((select auth.uid()) = owner_id);
+
+-- 4. Limites ------------------------------------------------------------
+-- Impede que alguém encha a base de dados com dados gigantes.
+alter table public.user_data
+  add constraint user_data_tamanho check (pg_column_size(data) <= 3000000);
+alter table public.shared_cars
+  add constraint shared_cars_tamanho check (pg_column_size(data) <= 300000),
+  add constraint shared_cars_id check (char_length(car_id) <= 64);
+
+-- 5. Apagar conta (RGPD) -----------------------------------------------
+-- Apaga o utilizador; os dados, o perfil, as amizades e os carros partilhados
+-- vão em cascata.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Sem sessão iniciada';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
