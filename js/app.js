@@ -437,7 +437,8 @@ function viewCar(c) {
       <div class="card stat"><small>Custo por km</small><b>${perKm == null ? '—' : U.num(perKm, 2) + ' €/km'}</b></div>
     </div>
     <h4 class="section">Prazos</h4>
-    <div class="card list">${deadlines}</div>`;
+    <div class="card list">${deadlines}</div>
+    ${shareRow(c)}`;
 
   const b = `<h4 class="section first">Detalhes</h4>
     <div class="card kvs">${details || '<p class="muted small">Ainda sem detalhes.</p>'}
@@ -778,7 +779,7 @@ function viewProfile() {
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.5</p>`;
+  <p class="foot">Vitas 1.5.1</p>`;
   return split(a, b);
 }
 
@@ -881,7 +882,7 @@ function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete 
   const sheet = $('#sheet');
   sheetSubmit = onSubmit;
   sheetDelete = onDelete;
-  sheet.innerHTML = `<div class="grabber"></div>
+  sheet.innerHTML = `
     <form class="sheet-form" novalidate>
       <div class="sheet-head">
         <button type="button" class="link" data-close>${onSubmit ? 'Cancelar' : 'Fechar'}</button>
@@ -1694,6 +1695,56 @@ const loadingBody = (txt = 'A carregar…') => `<div class="welcome"><div class=
 const avatar = (p) => `<span class="avatar">${U.esc((p.display_name || p.username || '?').trim()[0] || '?').toUpperCase()}</span>`;
 const personLine = (p) => `<b>${U.esc(p.display_name || '@' + p.username)}</b>${p.display_name ? `<small>@${U.esc(p.username)}</small>` : ''}`;
 
+const SHARE_FIELDS = { photo: 'Foto', plate: 'Matrícula', specs: 'Ficha técnica', km: 'Quilómetros', consumption: 'Consumo médio', costs: 'Gastos' };
+const shareSummary = (c) => {
+  const sh = shareOf(c);
+  if (!sh.on) return 'Não partilhado';
+  const on = Object.entries(SHARE_FIELDS).filter(([k]) => sh[k]).map(([, l]) => l.toLowerCase());
+  return on.length ? `Partilhado: ${on.join(', ')}` : 'Partilhado: só nome e modelo';
+};
+
+// Linha "Partilhar com amigos" no resumo do carro
+function shareRow(c) {
+  if (!sync.configured()) return '';
+  const on = shareOf(c).on;
+  return `<h4 class="section">Amigos</h4>
+    <div class="card list"><button class="item" data-action="share-car" data-id="${c.id}">${tile('user', on ? '#34C759' : '#8E8E93')}
+      <span class="item-main"><b>Partilhar com amigos</b><small class="wrap">${shareSummary(c)}</small></span>
+      <em class="pill ${on ? '' : 'gray'}">${on ? 'Ligado' : 'Desligado'}</em></button></div>`;
+}
+
+// Folha só com as opções de partilha de um carro
+function shareSheet(c, back) {
+  if (!loggedIn()) {
+    toast('Cria conta ou entra para partilhares com amigos');
+    authSheet('signup');
+    return;
+  }
+  const sh = shareOf(c);
+  openSheet({
+    title: 'Partilhar com amigos',
+    body: `<div class="card car-hero mini">${carImg(c, 'car-thumb')}<div class="car-hero-main"><b>${U.esc(carName(c))}</b>
+        <small>${U.esc([c.brand, c.model].filter(Boolean).join(' ') || '—')}</small></div></div>
+      <div class="share-box" data-share="${sh.on ? 'on' : 'off'}">` +
+      group(
+        row('Partilhar este carro', toggle('share_on', sh.on)) +
+        `<div class="share-opts">${Object.entries(SHARE_FIELDS).map(([k, l]) => row(l, toggle('share_' + k, sh[k]))).join('')}</div>`,
+        'Os teus amigos veem sempre o nome, a marca e o modelo. O resto só se estiver ligado. Abastecimentos, manutenções, lembretes e seguro nunca são partilhados.'
+      ) + '</div>',
+    onMount: (form) => {
+      form.elements.share_on.addEventListener('change', (e) => {
+        form.querySelector('.share-box').dataset.share = e.target.checked ? 'on' : 'off';
+      });
+    },
+    onSubmit: (d, form) => {
+      c.share = Object.fromEntries(['on', ...Object.keys(SHARE_FIELDS)].map((k) => [k, form.elements['share_' + k].checked]));
+      toast(c.share.on ? 'A partilhar com os teus amigos' : 'Deixaste de partilhar este carro');
+      commit();
+      if (back) { back(); return false; }
+    }
+  });
+}
+
 async function friendsSheet() {
   if (!loggedIn()) {
     toast('Cria conta ou entra para adicionares amigos');
@@ -1743,7 +1794,10 @@ async function friendsSheet() {
       ${outgoing.length ? `<p class="group-head">Pedidos enviados</p>
         <div class="group">${outgoing.map((f) => `<div class="row person">${avatar(f.other)}<span class="person-main">${personLine(f.other)}<small>À espera de resposta</small></span>
           <button type="button" class="btn small ghost" data-decline="${f.id}">Cancelar</button></div>`).join('')}</div>` : ''}
-      <p class="group-foot">Os amigos só veem os carros que escolheres partilhar, e só o que escolheres mostrar. Isso define-se em cada carro, em Editar carro → Partilhar com amigos.</p>`,
+      <p class="group-head">O que partilhas</p>
+      <div class="group">${S.cars.map((c) => `<button type="button" class="row person" data-share-car="${c.id}">${carImg(c, 'car-thumb')}
+        <span class="person-main"><b>${U.esc(carName(c))}</b><small>${shareSummary(c)}</small></span>${icon('chevronRight', 'sm muted')}</button>`).join('')}</div>
+      <p class="group-foot">Os amigos só veem os carros que partilhares, e só o que escolheres mostrar.</p>`,
     onMount: (form) => {
       const add = async () => {
         const name = social.cleanUsername(form.elements.friend.value);
@@ -1762,6 +1816,8 @@ async function friendsSheet() {
         const t = e.target;
         if (t.closest('[data-add-friend]')) return add();
         if (t.closest('[data-edit-profile]')) return usernameSheet(me);
+        const sc = t.closest('[data-share-car]')?.dataset.shareCar;
+        if (sc) return shareSheet(carById(sc), friendsSheet);
         const acc = t.closest('[data-accept]')?.dataset.accept;
         const dec = t.closest('[data-decline]')?.dataset.decline;
         const fr = t.closest('[data-friend]')?.dataset.friend;
@@ -2049,6 +2105,7 @@ const actions = {
   'sync-now': () => sync.syncNow(),
   'change-pass': () => newPasswordSheet(),
   friends: () => friendsSheet(),
+  'share-car': (el) => shareSheet(carById(el.dataset.id)),
   wipe: () => {
     if (!confirm(loggedIn()
       ? 'Apagar TODOS os dados da Vitas, neste aparelho E na tua conta? Isto não se pode desfazer.'
@@ -2087,7 +2144,7 @@ document.addEventListener('input', (e) => e.target.closest('.row')?.classList.re
   const sheet = $('#sheet');
   let y0 = null, dy = 0;
   sheet.addEventListener('touchstart', (e) => {
-    if (window.innerWidth >= 700 || !e.target.closest('.grabber, .sheet-head')) return;
+    if (window.innerWidth >= 700 || !e.target.closest('.sheet-head')) return;
     y0 = e.touches[0].clientY;
     sheet.style.transition = 'none';
   }, { passive: true });
