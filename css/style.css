@@ -116,14 +116,17 @@ h1 { font-size: 34px; font-weight: 700; letter-spacing: 0.2px; margin: 10px 0 0;
 
 main { display: flex; flex-direction: column; gap: 12px; }
 main.fade { animation: fade 0.28s ease; }
-main.from-right { animation: from-right 0.42s cubic-bezier(0.2, 0.8, 0.2, 1); }
-main.from-left { animation: from-left 0.42s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes from-right { from { opacity: 0; transform: translate3d(34px, 0, 0); } to { opacity: 1; transform: none; } }
-@keyframes from-left { from { opacity: 0; transform: translate3d(-34px, 0, 0); } to { opacity: 1; transform: none; } }
+main.from-right { animation: from-right 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes from-right { from { opacity: 0; transform: translate3d(56px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes from-left { from { opacity: 0; transform: translate3d(-56px, 0, 0); } to { opacity: 1; transform: none; } }
+/* Com "Reduzir movimento" ligado: em vez de deslizar, a página aparece em fade (como no iOS) */
 @media (prefers-reduced-motion: reduce) {
-  main.from-right, main.from-left, main.fade, .tab-ind.go::before { animation: none; }
-  .tab-ind { transition: none; }
+  main.from-right, main.from-left, main.fade { animation: fade-only 0.3s ease; }
+  .sheet-form.swap, .sheet-form.swap-back { animation: fade-only 0.25s ease; }
+  .tab-ind.go::before { animation: none; }
 }
+@keyframes fade-only { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* Cartões */
@@ -561,3 +564,26 @@ form[data-energy="fuel"] .only-elec, form[data-energy="elec"] .only-fuel { displ
 .car-hero.mini .car-thumb { width: 44px; height: 44px; border-radius: 11px; }
 .car-hero.mini b { font-size: 16px; }
 .row.person .car-thumb { width: 36px; height: 36px; }
+
+/* ---------- Navegação dentro das folhas ---------- */
+.sheet-form.swap { animation: sheet-in 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sheet-form.swap-back { animation: sheet-back 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes sheet-in { from { opacity: 0; transform: translate3d(40px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes sheet-back { from { opacity: 0; transform: translate3d(-40px, 0, 0); } to { opacity: 1; transform: none; } }
+h1 { transition: opacity .2s; }
+
+/* ---------- Ecrã de arranque ---------- */
+.splash {
+  position: absolute; inset: 0; z-index: 100; background: var(--bg);
+  display: grid; place-items: center;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+.splash .bg { z-index: 0; }
+.splash-mid { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: -6vh; }
+.splash-icon { width: 120px; height: 120px; border-radius: 27px; box-shadow: 0 16px 40px rgba(0,0,0,0.22); }
+.splash-name { font-size: 34px; font-weight: 800; letter-spacing: 0.3px; }
+.splash-car { font-size: 16px; font-weight: 600; color: var(--muted); min-height: 20px; opacity: 0; transform: translateY(6px); animation: splash-car 0.4s 0.15s ease forwards; }
+.splash-car:empty { animation: none; }
+.splash-car span { font-weight: 500; }
+@keyframes splash-car { to { opacity: 1; transform: none; } }
+.splash.hide { opacity: 0; transform: scale(1.04); pointer-events: none; }

@@ -779,7 +779,7 @@ function viewProfile() {
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.5.1</p>`;
+  <p class="foot">Vitas 1.5.2</p>`;
   return split(a, b);
 }
 
@@ -878,8 +878,10 @@ function render() {
 let sheetSubmit = null;
 let sheetDelete = null;
 
-function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete = null, onMount = null }) {
+function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete = null, onMount = null, back = false, still = false }) {
   const sheet = $('#sheet');
+  // Se a folha já está aberta, o conteúdo novo entra a deslizar (como navegar entre ecrãs)
+  const swapping = sheet.classList.contains('open');
   sheetSubmit = onSubmit;
   sheetDelete = onDelete;
   sheet.innerHTML = `
@@ -894,6 +896,7 @@ function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete 
       </div>
     </form>`;
   sheet.scrollTop = 0;
+  if (swapping && !still) sheet.querySelector('.sheet-form').classList.add(back ? 'swap-back' : 'swap');
   $('#backdrop').classList.add('open');
   requestAnimationFrame(() => sheet.classList.add('open'));
   const form = $('form', sheet);
@@ -1740,19 +1743,19 @@ function shareSheet(c, back) {
       c.share = Object.fromEntries(['on', ...Object.keys(SHARE_FIELDS)].map((k) => [k, form.elements['share_' + k].checked]));
       toast(c.share.on ? 'A partilhar com os teus amigos' : 'Deixaste de partilhar este carro');
       commit();
-      if (back) { back(); return false; }
+      if (back) { back(true); return false; }
     }
   });
 }
 
-async function friendsSheet() {
+async function friendsSheet(back = false, refresh = false) {
   if (!loggedIn()) {
     toast('Cria conta ou entra para adicionares amigos');
     authSheet('signup');
     return;
   }
   const uid = sync.state.user.id;
-  openSheet({ title: 'Amigos', body: loadingBody() });
+  if (!refresh && (!$('#sheet').classList.contains('open') || !back)) openSheet({ title: 'Amigos', body: loadingBody(), back });
   let me, list;
   try {
     [me, list] = await Promise.all([social.myProfile(uid), social.listFriendships(uid)]);
@@ -1771,6 +1774,8 @@ async function friendsSheet() {
 
   openSheet({
     title: 'Amigos',
+    back,
+    still: refresh,
     body: `
       <div class="card list me-card">
         <button type="button" class="item" data-edit-profile>${avatar(me)}
@@ -1808,7 +1813,7 @@ async function friendsSheet() {
           if (!other) return invalid(form, 'friend', `Não existe ninguém com o nome @${name}`);
           await social.sendRequest(uid, other.id);
           toast(`Pedido enviado a @${name}`);
-          friendsSheet();
+          friendsSheet(false, true);
         } catch (err) { toast(authError(err)); }
       };
       form.elements.friend.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
@@ -1822,8 +1827,8 @@ async function friendsSheet() {
         const dec = t.closest('[data-decline]')?.dataset.decline;
         const fr = t.closest('[data-friend]')?.dataset.friend;
         try {
-          if (acc) { await social.accept(acc); toast('Pedido aceite'); friendsSheet(); }
-          if (dec) { await social.remove(dec); friendsSheet(); }
+          if (acc) { await social.accept(acc); toast('Pedido aceite'); friendsSheet(false, true); }
+          if (dec) { await social.remove(dec); friendsSheet(false, true); }
           if (fr) friendCarsSheet(friends.find((f) => f.id === fr));
         } catch (err) { toast(authError(err)); }
       });
@@ -1891,7 +1896,7 @@ async function friendCarsSheet(f) {
         : `<div class="card empty"><div class="empty-ico">${icon('car')}</div><h3>Nada partilhado</h3><p>${U.esc(p.display_name || '@' + p.username)} ainda não partilhou nenhum carro contigo.</p></div>`}
       <button type="button" class="btn danger wide" data-unfriend>Remover amigo</button>`,
     onMount: (form) => form.addEventListener('click', async (e) => {
-      if (e.target.closest('[data-back]')) friendsSheet();
+      if (e.target.closest('[data-back]')) friendsSheet(true);
       if (e.target.closest('[data-unfriend]')) {
         if (!confirm(`Remover ${p.display_name || '@' + p.username} dos amigos? Deixam de ver os carros um do outro.`)) return;
         try { await social.remove(f.id); toast('Amigo removido'); friendsSheet(); }
@@ -2188,6 +2193,24 @@ window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 // ------------------------------------------------------------------
 // Arranque
 // ------------------------------------------------------------------
+// Ecrã de arranque: nome da app e o teu carro, que depois desaparece suavemente
+(function splash() {
+  const el = $('#splash');
+  if (!el) return;
+  if (new URLSearchParams(location.search).has('splash')) return; // usado para gerar as imagens de arranque
+  const c = car();
+  if (c) $('#splashCar').innerHTML = `${U.esc(carName(c))}${c.plate ? ` <span>· ${U.esc(c.plate)}</span>` : ''}`;
+  const t0 = performance.now();
+  const hide = () => {
+    const wait = Math.max(0, 700 - (performance.now() - t0));
+    setTimeout(() => {
+      el.classList.add('hide');
+      setTimeout(() => el.remove(), 600);
+    }, wait);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(hide));
+})();
+
 render();
 sync.init();
 requestPersist();
