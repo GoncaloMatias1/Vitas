@@ -24,6 +24,9 @@ const TABS = {
 };
 
 const FUEL_TYPES = ['Gasóleo', 'Gasolina 95', 'Gasolina 98', 'GPL'];
+// Energia do carro: combustível, híbrido plug-in (combustível + eletricidade) ou elétrico
+const CAR_ENERGY = [...FUEL_TYPES, 'Híbrido plug-in', 'Elétrico'];
+const CHARGE_TYPES = { casa: 'Casa', ac: 'Posto público (AC)', dc: 'Carregamento rápido (DC)', trabalho: 'Trabalho', outro: 'Outro' };
 
 const MAINT_CATS = {
   revisao: { label: 'Revisão', icon: 'gear', color: '#007AFF' },
@@ -64,14 +67,25 @@ const car = () => S.cars.find((c) => c.id === S.activeCarId) || S.cars[0] || nul
 const carById = (id) => S.cars.find((c) => c.id === id) || null;
 const carName = (c) => (c ? c.name || [c.brand, c.model].filter(Boolean).join(' ') || 'Carro' : '');
 const remTitle = (r) => r.title || REM_TYPES[r.type]?.label || 'Lembrete';
-const fuelOf = (id) => S.fuel.filter((f) => f.carId === id);
+const fuelOf = (id) => S.fuel.filter((f) => f.carId === id); // abastecimentos + carregamentos
+const liquidOf = (id) => fuelOf(id).filter((f) => f.kind !== 'elec');
+const elecOf = (id) => fuelOf(id).filter((f) => f.kind === 'elec');
+const isEV = (c) => c?.fuel === 'Elétrico';
+const isPHEV = (c) => c?.fuel === 'Híbrido plug-in';
+const usesFuel = (c) => !isEV(c);
+const usesElec = (c) => isEV(c) || isPHEV(c);
+const liquidType = (c) => (FUEL_TYPES.includes(c?.fuel) ? c.fuel : 'Gasolina 95');
 const maintOf = (id) => S.maint.filter((m) => m.carId === id);
 const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
 const activeReminders = () => S.reminders.filter((r) => !r.done && S.cars.some((c) => c.id === r.carId));
 const currentKm = (c) =>
   Math.max(+c.initialKm || 0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0));
 const lastPrice = (id) => {
-  const l = fuelOf(id).sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km)[0];
+  const l = liquidOf(id).sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km)[0];
+  return l ? l.pricePerL : null;
+};
+const lastElecPrice = (id, type) => {
+  const l = elecOf(id).filter((x) => x.chargeType === type && x.total).sort((a, b) => b.date.localeCompare(a.date))[0];
   return l ? l.pricePerL : null;
 };
 const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (+b.km || 0) - (+a.km || 0);
@@ -231,7 +245,11 @@ function viewFirstCar() {
 function viewCar(c) {
   const fuel = fuelOf(c.id);
   const maint = maintOf(c.id);
-  const st = U.fuelStats(fuel);
+  const stF = U.fuelStats(liquidOf(c.id));
+  const stE = U.elecStats(elecOf(c.id), c.battery);
+  const fmtAvg = (st, unit) => (st.avg == null ? null : (st.estimated ? '≈ ' : '') + U.num(st.avg, 1) + ' ' + unit);
+  const consumption = [usesFuel(c) ? fmtAvg(stF, 'L/100') : null, usesElec(c) ? fmtAvg(stE, 'kWh/100') : null]
+    .filter(Boolean).join('<br>') || '—';
   const fuelT = sum(fuel, 'total');
   const maintT = sum(maint, 'cost');
   const kmNow = currentKm(c);
@@ -239,7 +257,7 @@ function viewCar(c) {
   const dist = kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0;
   const perKm = dist > 0 ? (fuelT + maintT) / dist : null;
 
-  const deadlines = ['inspecao', 'iuc', 'seguro', 'revisao'].map((type) => {
+  const deadlines = ['inspecao', ...(isEV(c) ? [] : ['iuc']), 'seguro', 'revisao'].map((type) => { // elétricos: isentos de IUC
     const t = REM_TYPES[type];
     const r = activeReminders().filter((x) => x.carId === c.id && x.type === type).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
     if (!r)
@@ -259,8 +277,10 @@ function viewCar(c) {
     kv('Versão', U.esc(c.version)),
     kv('Ano', c.year),
     kv('1.ª matrícula', c.firstReg ? U.dateLong(c.firstReg) : ''),
-    kv('Combustível', U.esc(c.fuel)),
-    kv('Depósito', c.tank ? `${U.num(c.tank, 0)} L` : ''),
+    kv(isEV(c) ? 'Energia' : 'Combustível', U.esc(c.fuel)),
+    kv('Depósito', c.tank && usesFuel(c) ? `${U.num(c.tank, 0)} L` : ''),
+    kv('Bateria', c.battery && usesElec(c) ? `${U.num(c.battery, 1)} kWh` : ''),
+    kv('Autonomia', c.range && usesElec(c) ? `${U.num(c.range, 0)} km` : ''),
     kv('Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''),
     kv('Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''),
     kv('Caixa', GEARBOX[c.gearbox] && c.gearbox ? GEARBOX[c.gearbox] : ''),
@@ -294,9 +314,7 @@ function viewCar(c) {
   const lastMaint = [...maint].sort(byDateDesc)[0];
   const activity = (lastFuel || lastMaint) ? `<h4 class="section">Última atividade</h4>
     <div class="card list">
-      ${lastFuel ? `<button class="item" data-action="edit-fuel" data-id="${lastFuel.id}">${tile('fuel', '#FF9500')}
-        <span class="item-main"><b>${U.esc(lastFuel.station || 'Abastecimento')}</b><small>${U.dateShort(lastFuel.date)} · ${U.num(lastFuel.liters, 2)} L</small></span>
-        <span class="item-side"><b>${U.eur(lastFuel.total)}</b></span></button>` : ''}
+      ${lastFuel ? energyRow(lastFuel, lastFuel.kind === 'elec' ? stE : stF) : ''}
       ${lastMaint ? `<button class="item" data-action="edit-maint" data-id="${lastMaint.id}">${tile((MAINT_CATS[lastMaint.category] || MAINT_CATS.outro).icon, (MAINT_CATS[lastMaint.category] || MAINT_CATS.outro).color)}
         <span class="item-main"><b>${U.esc(lastMaint.desc || MAINT_CATS[lastMaint.category]?.label || 'Manutenção')}</b><small>${U.dateShort(lastMaint.date)}</small></span>
         <span class="item-side"><b>${U.eur(lastMaint.cost)}</b></span></button>` : ''}
@@ -315,7 +333,7 @@ function viewCar(c) {
     </div>
     <div class="grid">
       <div class="card stat"><small>Quilómetros</small><b>${kmNow ? U.km(kmNow) : '—'}</b></div>
-      <div class="card stat"><small>Consumo médio</small><b>${st.avg == null ? '—' : (st.estimated ? '≈ ' : '') + U.num(st.avg, 1) + ' L/100'}</b></div>
+      <div class="card stat"><small>Consumo médio</small><b>${consumption}</b></div>
       <div class="card stat"><small>Gasto total</small><b>${U.eur(fuelT + maintT)}</b></div>
       <div class="card stat"><small>Custo por km</small><b>${perKm == null ? '—' : U.num(perKm, 2) + ' €/km'}</b></div>
     </div>
@@ -336,15 +354,29 @@ function viewCar(c) {
 // Separador: Consumos
 // ------------------------------------------------------------------
 function viewFuel(c) {
-  const list = fuelOf(c.id);
-  if (!list.length)
+  const modes = [];
+  if (usesFuel(c)) modes.push('fuel');
+  if (usesElec(c)) modes.push('elec');
+  const mode = modes.includes(ui.energy) ? ui.energy : modes[0];
+  const all = fuelOf(c.id);
+  if (!all.length) {
+    if (isEV(c))
+      return backupBanner() + emptyState('bolt', 'Ainda sem carregamentos',
+        'Toca em + para registar o primeiro. Com a percentagem da bateria (de X% a Y%) o consumo fica mais exato.',
+        'add-charge', 'Registar carregamento');
     return backupBanner() + emptyState('fuel', 'Ainda sem abastecimentos',
       'Toca em + para registar o primeiro. Sempre que encheres até cima, ativa “Atestei”: é assim que o consumo fica certo.',
       'add-fuel', 'Registar abastecimento');
+  }
 
-  const st = U.fuelStats(list);
+  const elec = mode === 'elec';
+  const list = elec ? elecOf(c.id) : liquidOf(c.id);
+  const st = elec ? U.elecStats(list, c.battery) : U.fuelStats(list);
+  const fuelSt = U.fuelStats(liquidOf(c.id));
+  const elecSt = U.elecStats(elecOf(c.id), c.battery);
+  const unit = elec ? 'kWh' : 'L';
   const month = U.todayISO().slice(0, 7);
-  const monthSpent = list.filter((f) => f.date.startsWith(month)).reduce((a, f) => a + (+f.total || 0), 0);
+  const monthSpent = sum(list.filter((f) => f.date.startsWith(month)), 'total');
 
   const months = [];
   const d = new Date();
@@ -352,49 +384,49 @@ function viewFuel(c) {
     const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
     months.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`);
   }
-  const sumMonth = (arr, key, field) => arr.filter((x) => x.date.startsWith(key)).reduce((a, x) => a + (+x[field] || 0), 0);
+  const sumMonth = (arr, key, field) => sum(arr.filter((x) => x.date.startsWith(key)), field);
   const monthly = months.map((k) => ({
     label: U.monthShort(k),
     parts: [
-      { v: sumMonth(list, k, 'total'), color: 'var(--accent)' },
+      ...(usesFuel(c) ? [{ v: sumMonth(liquidOf(c.id), k, 'total'), color: 'var(--accent)' }] : []),
+      ...(usesElec(c) ? [{ v: sumMonth(elecOf(c.id), k, 'total'), color: 'var(--green)' }] : []),
       { v: sumMonth(maintOf(c.id), k, 'cost'), color: 'var(--blue)' }
     ]
   }));
+  const legend = [
+    usesFuel(c) ? '<i style="background:var(--accent)"></i>Combustível' : '',
+    usesElec(c) ? '<i style="background:var(--green)"></i>Eletricidade' : '',
+    '<i style="background:var(--blue)"></i>Manutenção'
+  ].join(' ');
 
+  const color = elec ? 'var(--green)' : 'var(--accent)';
   const series = st.series.slice(-10).map((p) => ({
     label: `${U.fromISO(p.date).getDate()}/${U.fromISO(p.date).getMonth() + 1}`,
-    parts: [{ v: p.v, color: 'var(--accent)' }]
+    parts: [{ v: p.v, color }]
   }));
 
+  // Lista: todos os registos do carro (abastecimentos e carregamentos)
   const groups = {};
-  [...list].sort(byDateDesc).forEach((f) => (groups[f.date.slice(0, 7)] ||= []).push(f));
+  [...all].sort(byDateDesc).forEach((f) => (groups[f.date.slice(0, 7)] ||= []).push(f));
   const rows = Object.entries(groups).map(([k, items], gi) => `
-    <h4 class="section ${gi === 0 ? 'first' : ''}">${U.monthLabel(k)}<span>${U.eur(items.reduce((a, f) => a + (+f.total || 0), 0))}</span></h4>
-    <div class="card list">${items.map((f) => {
-      const seg = st.seg.get(f.id);
-      return `<button class="item" data-action="edit-fuel" data-id="${f.id}">
-        ${tile('fuel', '#FF9500')}
-        <span class="item-main">
-          <b>${U.esc(f.station || 'Abastecimento')}</b>
-          <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ''}</small>
-          <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L</small>
-        </span>
-        <span class="item-side">
-          <b>${U.eur(f.total)}</b>
-          ${seg ? `<em class="pill">${U.num(seg.l100, 1)} L/100</em>` : f.full ? '' : '<em class="pill gray" title="Os litros contam no próximo atesto">parcial</em>'}
-        </span>
-      </button>`;
-    }).join('')}</div>`).join('');
+    <h4 class="section ${gi === 0 ? 'first' : ''}">${U.monthLabel(k)}<span>${U.eur(sum(items, 'total'))}</span></h4>
+    <div class="card list">${items.map((f) => energyRow(f, f.kind === 'elec' ? elecSt : fuelSt)).join('')}</div>`).join('');
 
   const hint = st.avg == null
-    ? '<p class="hint">Regista mais um abastecimento para ver o consumo.</p>'
-    : st.estimated ? '<p class="hint">Estimativa. Fica exato a partir de dois atestos.</p>' : '';
+    ? `<p class="hint">${elec ? 'Regista mais um carregamento para ver o consumo.' : 'Regista mais um abastecimento para ver o consumo.'}</p>`
+    : st.estimated ? `<p class="hint">Estimativa. Fica exato a partir de dois ${elec ? 'carregamentos até ao nível habitual' : 'atestos'}.</p>`
+    : st.method === 'soc' ? '<p class="hint">Calculado pela percentagem da bateria.</p>' : '';
 
-  const a = `${backupBanner()}
+  const segCtl = modes.length > 1 ? `<div class="seg seg-top">
+      <button type="button" data-action="energy" data-mode="fuel" class="${mode === 'fuel' ? 'on' : ''}">${icon('fuel', 'sm')} Combustível</button>
+      <button type="button" data-action="energy" data-mode="elec" class="${mode === 'elec' ? 'on' : ''}">${icon('bolt', 'sm')} Eletricidade</button>
+    </div>` : '';
+
+  const a = `${backupBanner()}${segCtl}
   <div class="card hero">
     <div class="hero-main">
       <small>Consumo médio</small>
-      <div class="big">${st.estimated ? '<i>≈</i>' : ''}${U.num(st.avg, 1)}<span>L/100 km</span></div>
+      <div class="big">${st.estimated ? '<i>≈</i>' : ''}${U.num(st.avg, 1)}<span>${unit}/100 km</span></div>
       ${hint}
     </div>
     <div class="hero-side">
@@ -405,15 +437,47 @@ function viewFuel(c) {
   <div class="grid">
     <div class="card stat"><small>Este mês</small><b>${U.eur(monthSpent)}</b></div>
     <div class="card stat"><small>Total gasto</small><b>${U.eur(st.totalSpent)}</b></div>
-    <div class="card stat"><small>Preço médio</small><b>${U.num(st.avgPrice, 3)} €/L</b></div>
-    <div class="card stat"><small>Km registados</small><b>${U.km(st.distance)}</b></div>
+    <div class="card stat"><small>Preço médio</small><b>${U.num(st.avgPrice, elec ? 3 : 3)} €/${unit}</b></div>
+    <div class="card stat"><small>${elec ? 'Energia carregada' : 'Km registados'}</small><b>${elec ? U.num(st.totalLiters, 0) + ' kWh' : U.km(st.distance)}</b></div>
   </div>
-  ${series.length >= 2 ? `<div class="card chart-card"><h4>Consumo por atesto <span>L/100 km</span></h4>${bars(series, { avg: st.estimated ? null : st.avg })}</div>` : ''}
+  ${series.length >= 2 ? `<div class="card chart-card"><h4>Consumo por ${elec ? 'carregamento' : 'atesto'} <span>${unit}/100 km</span></h4>${bars(series, { avg: st.estimated ? null : st.avg })}</div>` : ''}
   <div class="card chart-card"><h4>Gastos mensais
-    <span class="legend"><i style="background:var(--accent)"></i>Combustível <i style="background:var(--blue)"></i>Manutenção</span></h4>
+    <span class="legend">${legend}</span></h4>
     ${bars(monthly, { fmt: (v) => U.num(v, 0) })}
   </div>`;
   return split(a, rows);
+}
+
+// Linha da lista de consumos (abastecimento ou carregamento)
+function energyRow(f, st) {
+  const seg = st.seg.get(f.id);
+  if (f.kind === 'elec') {
+    const soc = f.socFrom != null && f.socTo != null ? ` · ${U.num(f.socFrom, 0)}% → ${U.num(f.socTo, 0)}%` : '';
+    return `<button class="item" data-action="edit-fuel" data-id="${f.id}">
+      ${tile('bolt', '#34C759')}
+      <span class="item-main">
+        <b>${U.esc(f.station || CHARGE_TYPES[f.chargeType] || 'Carregamento')}</b>
+        <small>${U.dateShort(f.date)} · ${U.km(f.km)}${soc}</small>
+        <small>${U.num(f.liters, 1)} kWh${f.total ? ` × ${U.num(f.pricePerL, 3)} €/kWh` : ''}</small>
+      </span>
+      <span class="item-side">
+        <b>${f.total ? U.eur(f.total) : 'Grátis'}</b>
+        ${seg ? `<em class="pill">${U.num(seg.l100, 1)} kWh/100</em>` : ''}
+      </span>
+    </button>`;
+  }
+  return `<button class="item" data-action="edit-fuel" data-id="${f.id}">
+    ${tile('fuel', '#FF9500')}
+    <span class="item-main">
+      <b>${U.esc(f.station || 'Abastecimento')}</b>
+      <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ''}</small>
+      <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L</small>
+    </span>
+    <span class="item-side">
+      <b>${U.eur(f.total)}</b>
+      ${seg ? `<em class="pill">${U.num(seg.l100, 1)} L/100</em>` : f.full ? '' : '<em class="pill gray" title="Os litros contam no próximo atesto">parcial</em>'}
+    </span>
+  </button>`;
 }
 
 // ------------------------------------------------------------------
@@ -586,7 +650,7 @@ function viewProfile() {
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.2.1</p>`;
+  <p class="foot">Vitas 1.3</p>`;
   return split(a, b);
 }
 
@@ -810,6 +874,13 @@ function carForm(existing) {
   openSheet({
     title: isNew ? 'Novo carro' : 'Editar carro',
     onMount: (form) => {
+      // Mostra os campos do depósito e/ou da bateria conforme a energia
+      const energy = () => {
+        const v = form.elements.fuel.value;
+        form.dataset.energy = v === 'Elétrico' ? 'elec' : v === 'Híbrido plug-in' ? 'both' : 'fuel';
+      };
+      form.elements.fuel.addEventListener('change', energy);
+      energy();
       form.addEventListener('click', async (e) => {
         const box = form.querySelector('.photo-pick');
         if (e.target.closest('[data-photo]')) {
@@ -835,8 +906,9 @@ function carForm(existing) {
         'A data da 1.ª matrícula e a categoria servem para calcular a inspeção e o mês do IUC.', 'Identificação'
       ) +
       group(
-        row('Combustível', select('fuel', objFrom(FUEL_TYPES), c.fuel || 'Gasóleo')) +
-        row('Depósito (L)', dec('tank', c.tank, 'Opcional')) +
+        row('Energia', select('fuel', objFrom(CAR_ENERGY), c.fuel || 'Gasóleo')) +
+        `<div class="only-fuel">${row('Depósito (L)', dec('tank', c.tank, 'Opcional'))}</div>` +
+        `<div class="only-elec">${row('Bateria (kWh)', dec('battery', c.battery, 'Opcional'))}${row('Autonomia (km)', intIn('range', c.range, 'Opcional'))}</div>` +
         row('Potência (cavalos)', intIn('hp', c.hp, 'Opcional')) +
         row('Cilindrada (cm³)', intIn('cc', c.cc, 'Opcional')) +
         row('Caixa', select('gearbox', GEARBOX, c.gearbox || '')) +
@@ -859,14 +931,14 @@ function carForm(existing) {
         row('Valor (€)', dec('insuranceCost', c.insuranceCost, 'Opcional')),
         'Com a data do próximo pagamento, é criado um lembrete “Pagar seguro” que se repete sozinho.', 'Seguro'
       ) +
-      (isNew ? group(row('Criar lembretes de inspeção e IUC', toggle('autoRem', true))) : ''),
+      (isNew ? group(row('Criar lembretes de inspeção e IUC', toggle('autoRem', true)), 'Os carros 100% elétricos estão isentos de IUC, por isso só é criado o lembrete da inspeção.') : ''),
     onSubmit: (d, form) => {
       if (!d.name && !d.brand && !d.model) return invalid(form, 'name', 'Dá um nome ou modelo ao carro');
       const n = (v) => U.parseNum(v);
       const data = {
         name: d.name.trim(), brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
         plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
-        fuel: d.fuel, tank: n(d.tank), cc: n(d.cc), hp: n(d.hp), initialKm: n(d.initialKm),
+        fuel: d.fuel, tank: n(d.tank), battery: n(d.battery), range: n(d.range), cc: n(d.cc), hp: n(d.hp), initialKm: n(d.initialKm),
         firstReg: d.firstReg || null, vin: d.vin.trim().toUpperCase(), category: d.category,
         gearbox: d.gearbox, drive: d.drive, doors: n(d.doors), seats: n(d.seats), weight: n(d.weight),
         tyres: d.tyres.trim(), oil: d.oil.trim().toUpperCase(), co2: n(d.co2), euro: d.euro.trim(),
@@ -886,7 +958,7 @@ function carForm(existing) {
             const yearlyFrom = target.category === 'mercadorias' ? 2 : 8;
             S.reminders.push({ id: uid(), carId: target.id, type: 'inspecao', title: '', dueDate: insp, repeat: age >= yearlyFrom ? 'yearly' : 'biennial', notes: 'Data estimada pela regra dos ligeiros. Confirma no último certificado de inspeção.', done: false });
           }
-          const iuc = U.nextIUC(target.firstReg);
+          const iuc = isEV(target) ? null : U.nextIUC(target.firstReg); // 100% elétricos estão isentos de IUC
           if (iuc) S.reminders.push({ id: uid(), carId: target.id, type: 'iuc', title: '', dueDate: iuc, repeat: 'yearly', notes: 'O IUC paga-se durante o mês de aniversário da matrícula (Portal das Finanças).', done: false });
         }
         if (!ui.tabChosen) ui.tab = 'car';
@@ -917,7 +989,7 @@ function fuelForm(existing) {
   const f = existing || {};
   const isNew = !existing;
   const prevKm = Math.max(0, ...fuelOf(c.id).filter((x) => x.id !== f.id).map((x) => +x.km || 0));
-  const stations = [...new Set(S.fuel.map((x) => x.station).filter(Boolean))];
+  const stations = [...new Set(S.fuel.filter((x) => x.kind !== 'elec').map((x) => x.station).filter(Boolean))];
   const price = isNew ? lastPrice(c.id) : f.pricePerL;
   openSheet({
     title: isNew ? 'Abastecimento' : 'Editar abastecimento',
@@ -937,7 +1009,7 @@ function fuelForm(existing) {
       ) +
       group(
         row('Atestei (encheu até cima)', toggle('full', isNew ? true : f.full)) +
-        row('Combustível', select('fuelType', objFrom(FUEL_TYPES), f.fuelType || c.fuel || 'Gasóleo')),
+        row('Combustível', select('fuelType', objFrom(FUEL_TYPES), f.fuelType || liquidType(c))),
         'Não importa se o depósito estava na reserva ou a meio: se encheste até cima, ativa. Os litros que entram são o que o carro gastou desde o último atesto. Se só meteste um valor (ex.: 20 €), desativa.'
       ) +
       group(
@@ -986,6 +1058,121 @@ function fuelForm(existing) {
       closeSheet();
       commit();
     }
+  });
+}
+
+function chargeForm(existing) {
+  const c = existing ? carById(existing.carId) || car() : car();
+  const f = existing || {};
+  const isNew = !existing;
+  const prevKm = Math.max(0, ...fuelOf(c.id).filter((x) => x.id !== f.id).map((x) => +x.km || 0));
+  const places = [...new Set(S.fuel.filter((x) => x.kind === 'elec').map((x) => x.station).filter(Boolean))];
+  const type = f.chargeType || 'casa';
+  const price = isNew ? lastElecPrice(c.id, type) : f.pricePerL;
+  openSheet({
+    title: isNew ? 'Carregamento' : 'Editar carregamento',
+    body:
+      group(
+        row('Data', date('date', f.date || U.todayISO())) +
+        row('Quilómetros', intIn('km', f.km, prevKm ? String(prevKm) : '0')) +
+        row('Tipo', select('chargeType', CHARGE_TYPES, type)) +
+        row('Local', text('station', f.station, 'Opcional', 'list="places"')) +
+        `<datalist id="places">${places.map((s) => `<option value="${U.esc(s)}">`).join('')}</datalist>`,
+        prevKm ? `Último registo: ${U.km(prevKm)}` : ''
+      ) +
+      group(
+        row('Bateria antes (%)', intIn('socFrom', f.socFrom, 'Opcional')) +
+        row('Bateria depois (%)', intIn('socTo', f.socTo, 'Opcional')),
+        c.battery
+          ? `Com a capacidade da bateria (${U.num(c.battery, 1)} kWh), as percentagens dão um consumo mais exato e preenchem os kWh se não os souberes.`
+          : 'Preenche a capacidade da bateria na ficha do carro para usar as percentagens no cálculo.'
+      ) +
+      group(
+        row('Energia (kWh)', dec('liters', f.liters, '0,0')) +
+        row('Preço/kWh (€)', dec('pricePerL', price, '0,000')) +
+        row('Total (€)', dec('total', f.total, '0,00')),
+        'Preenche dois valores e o terceiro é calculado sozinho. Se foi grátis, põe 0 no total.'
+      ) +
+      group(
+        row('Carreguei até ao nível habitual', toggle('full', isNew ? true : f.full)) +
+        row('Falta registar o anterior', toggle('missed', f.missed)),
+        'Se carregas sempre até ao mesmo nível (ex.: 80% ou 100%), a energia que entra é o que o carro gastou desde o último carregamento. Desativa se ficaste a meio.'
+      ) +
+      group(`<div class="row block">${area('notes', f.notes)}</div>`),
+    onMount: (form) => {
+      const F = ['liters', 'pricePerL', 'total'];
+      let order = price != null && isNew ? ['pricePerL'] : existing ? ['liters', 'pricePerL'] : [];
+      const get = (n) => U.parseNum(form.elements[n].value);
+      const set = (n, v, d) => { form.elements[n].value = v == null || !isFinite(v) ? '' : v.toFixed(d).replace('.', ','); };
+      const recalc = (n) => {
+        order = [n, ...order.filter((x) => x !== n)].slice(0, 2);
+        if (order.length < 2) return;
+        const target = F.find((x) => !order.includes(x));
+        const l = get('liters'), p = get('pricePerL'), t = get('total');
+        if (target === 'total' && l != null && p != null) set('total', l * p, 2);
+        if (target === 'liters' && t != null && p) set('liters', t / p, 1);
+        if (target === 'pricePerL' && t != null && l) set('pricePerL', t / l, 3);
+      };
+      F.forEach((n) => form.elements[n].addEventListener('input', () => recalc(n)));
+      // kWh a partir das percentagens, se o campo estiver vazio
+      const fromSoc = () => {
+        const a = get('socFrom'), b = get('socTo');
+        if (!c.battery || a == null || b == null || b <= a || form.elements.liters.dataset.manual) return;
+        set('liters', (c.battery * (b - a)) / 100, 1);
+        recalc('liters');
+      };
+      form.elements.liters.addEventListener('input', () => { form.elements.liters.dataset.manual = '1'; });
+      if (existing) form.elements.liters.dataset.manual = '1';
+      ['socFrom', 'socTo'].forEach((n) => form.elements[n].addEventListener('input', fromSoc));
+      form.elements.chargeType.addEventListener('change', () => {
+        if (!isNew || order.includes('pricePerL') && order[0] === 'pricePerL' && form.elements.pricePerL.dataset.touched) return;
+        const p = lastElecPrice(c.id, form.elements.chargeType.value);
+        if (p != null) { set('pricePerL', p, 3); recalc('pricePerL'); }
+      });
+      form.elements.pricePerL.addEventListener('input', () => { form.elements.pricePerL.dataset.touched = '1'; });
+    },
+    onSubmit: (d, form) => {
+      const kmv = U.parseNum(d.km), l = U.parseNum(d.liters), p = U.parseNum(d.pricePerL);
+      const a = U.parseNum(d.socFrom), b = U.parseNum(d.socTo);
+      let t = U.parseNum(d.total);
+      if (!d.date) return invalid(form, 'date', 'Indica a data');
+      if (kmv == null) return invalid(form, 'km', 'Indica os quilómetros do conta-quilómetros');
+      if ((a != null && (a < 0 || a > 100)) || (b != null && (b < 0 || b > 100))) return invalid(form, 'socTo', 'A percentagem tem de estar entre 0 e 100');
+      if (!l || l <= 0) return invalid(form, 'liters', 'Indica os kWh carregados');
+      if (t == null && p != null) t = +(l * p).toFixed(2);
+      if (t == null) return invalid(form, 'total', 'Indica o total pago (0 se foi grátis)');
+      if (c.battery && l > c.battery * 1.3 && !confirm(`Carregaste ${U.num(l, 1)} kWh, mas a bateria tem ${U.num(c.battery, 1)} kWh. Guardar na mesma?`)) return false;
+      const data = {
+        kind: 'elec', date: d.date, km: kmv, liters: l, pricePerL: p ?? (l ? +(t / l).toFixed(3) : 0), total: t,
+        chargeType: d.chargeType, station: d.station.trim(), socFrom: a, socTo: b,
+        full: form.elements.full.checked, missed: form.elements.missed.checked, notes: d.notes.trim()
+      };
+      if (isNew) S.fuel.push({ id: uid(), carId: c.id, ...data });
+      else Object.assign(existing, data);
+      toast(isNew ? 'Carregamento registado' : 'Guardado');
+      commit();
+    },
+    onDelete: isNew ? null : () => {
+      if (!confirm('Apagar este carregamento?')) return;
+      S.fuel = S.fuel.filter((x) => x.id !== existing.id);
+      closeSheet();
+      commit();
+    }
+  });
+}
+
+// Escolha entre abastecimento e carregamento (híbridos plug-in)
+function energyChooser() {
+  openSheet({
+    title: 'Registar',
+    body: `<div class="group">
+      <button type="button" class="row pick" data-q="fuel"><span>${tile('fuel', '#FF9500')} Abastecimento</span>${icon('chevronRight', 'sm muted')}</button>
+      <button type="button" class="row pick" data-q="elec"><span>${tile('bolt', '#34C759')} Carregamento</span>${icon('chevronRight', 'sm muted')}</button>
+    </div>`,
+    onMount: (form) => form.addEventListener('click', (e) => {
+      const q = e.target.closest('[data-q]')?.dataset.q;
+      if (q) (q === 'elec' ? chargeForm : fuelForm)();
+    })
   });
 }
 
@@ -1135,13 +1322,14 @@ function quickAdd() {
   openSheet({
     title: 'Adicionar',
     body: `<div class="group">
-      <button type="button" class="row pick" data-q="fuel"><span>${tile('fuel', '#FF9500')} Abastecimento</span>${icon('chevronRight', 'sm muted')}</button>
+      ${usesFuel(car()) ? `<button type="button" class="row pick" data-q="fuel"><span>${tile('fuel', '#FF9500')} Abastecimento</span>${icon('chevronRight', 'sm muted')}</button>` : ''}
+      ${usesElec(car()) ? `<button type="button" class="row pick" data-q="elec"><span>${tile('bolt', '#34C759')} Carregamento</span>${icon('chevronRight', 'sm muted')}</button>` : ''}
       <button type="button" class="row pick" data-q="maint"><span>${tile('wrench', '#8E8E93')} Manutenção</span>${icon('chevronRight', 'sm muted')}</button>
       <button type="button" class="row pick" data-q="rem"><span>${tile('bell', '#FF2D55')} Lembrete</span>${icon('chevronRight', 'sm muted')}</button>
     </div>`,
     onMount: (form) => form.addEventListener('click', (e) => {
       const q = e.target.closest('[data-q]')?.dataset.q;
-      if (q) ({ fuel: fuelForm, maint: maintForm, rem: remForm })[q]();
+      if (q) ({ fuel: fuelForm, elec: chargeForm, maint: maintForm, rem: remForm })[q]();
     })
   });
 }
@@ -1436,7 +1624,12 @@ const actions = {
   'car-photo': (el) => changeCarPhoto(carById(el.dataset.id)),
   'select-car': (el) => { S.activeCarId = el.dataset.id; commit(); goto('car'); },
   'add-fuel': () => fuelForm(),
-  'edit-fuel': (el) => fuelForm(S.fuel.find((x) => x.id === el.dataset.id)),
+  'add-charge': () => chargeForm(),
+  'edit-fuel': (el) => {
+    const f = S.fuel.find((x) => x.id === el.dataset.id);
+    (f?.kind === 'elec' ? chargeForm : fuelForm)(f);
+  },
+  energy: (el) => { ui.energy = el.dataset.mode; render(); },
   'add-maint': () => maintForm(),
   'edit-maint': (el) => maintForm(S.maint.find((x) => x.id === el.dataset.id)),
   'add-rem': (el) => remForm(null, el?.dataset?.type),
@@ -1483,7 +1676,9 @@ $('#backdrop').addEventListener('click', closeSheet);
 $('#carChip').addEventListener('click', () => { if (S.cars.length > 1) carPicker(); else goto('profile'); });
 $('#addBtn').addEventListener('click', () => {
   if (!car()) return carForm();
-  ({ car: quickAdd, fuel: fuelForm, maint: maintForm, rem: remForm, profile: carForm })[ui.tab]();
+  const c = car();
+  const addEnergy = isEV(c) ? chargeForm : isPHEV(c) ? energyChooser : fuelForm;
+  ({ car: quickAdd, fuel: addEnergy, maint: maintForm, rem: remForm, profile: carForm })[ui.tab]();
 });
 document.addEventListener('input', (e) => e.target.closest('.row')?.classList.remove('err'));
 

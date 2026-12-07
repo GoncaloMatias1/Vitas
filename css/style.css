@@ -511,3 +511,15 @@ main.from-left { animation: from-left 0.42s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .split .grid .stat.wide { grid-column: span 2; }
   .stack.cols { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---------- Elétricos e híbridos plug-in ---------- */
+form[data-energy="fuel"] .only-elec, form[data-energy="elec"] .only-fuel { display: none; }
+.group .only-fuel > .row::before, .group .only-elec > .row::before, .group > div + .row::before {
+  content: ""; position: absolute; top: 0; left: 14px; right: 0; height: 0.5px; background: var(--sep);
+}
+.seg-top { margin: 0; }
+.seg-top button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.seg-top .ico { width: 16px; height: 16px; }
+.seg-top button.on .ico { color: var(--accent); }
+.seg-top button.on[data-mode="elec"] .ico { color: var(--green); }
+.stat b br + * { display: block; }

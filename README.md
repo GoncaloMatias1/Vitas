@@ -38,6 +38,13 @@ O nome e o ícone vêm de um Suzuki Vitara vermelho, o carro que deu origem à a
 - Consumo médio e último consumo em **L/100 km**, custo por 100 km, gasto do mês e preço médio.
 - Gráfico do consumo em cada atesto e gráfico dos gastos mensais (combustível + manutenção).
 
+### ⚡ Elétricos e híbridos plug-in
+- Na ficha do carro escolhe-se a energia: combustível, **híbrido plug-in** ou **elétrico**, com a capacidade da bateria e a autonomia.
+- Registo de carregamentos: kWh, preço por kWh, total (ou grátis), tipo (casa, posto AC, carregamento rápido DC, trabalho) e local.
+- Percentagem da bateria antes e depois de carregar (opcional). Se não souberes os kWh, são calculados a partir da capacidade.
+- Consumo em **kWh/100 km** e custo por 100 km. Nos híbridos plug-in, combustível e eletricidade são contados em separado.
+- Os elétricos não recebem lembrete de IUC, porque estão isentos.
+
 ### 🔧 Manutenção
 - Revisões, óleo e filtros, pneus, travões, bateria, reparações e outros, com custo, km e oficina.
 - Totais por categoria e custo total do carro.

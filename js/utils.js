@@ -148,6 +148,45 @@ export function fuelStats(entries) {
   };
 }
 
+// ---------- Consumos de carros elétricos ----------
+// Os carregamentos usam a mesma estrutura dos abastecimentos, com kWh no
+// campo `liters`. Há dois métodos:
+//  1. Igual ao atesto: se carregares sempre até ao mesmo nível (ex.: 80%),
+//     os kWh que entram são o que o carro gastou desde o carregamento anterior.
+//  2. Pela percentagem da bateria: com a capacidade (kWh) e o "de X% a Y%"
+//     de cada carregamento, a energia gasta entre dois carregamentos é
+//     capacidade x (Y% do anterior - X% do atual). Este método é usado quando
+//     há dados de percentagem suficientes, porque não depende do nível.
+export function elecStats(entries, battery) {
+  const base = fuelStats(entries);
+  if (!battery) return base;
+  const s = [...entries].sort((a, b) => a.km - b.km || a.date.localeCompare(b.date));
+  const seg = new Map();
+  let totE = 0, totD = 0, totC = 0;
+  for (let i = 1; i < s.length; i++) {
+    const prev = s[i - 1], cur = s[i];
+    if (cur.missed || prev.socTo == null || cur.socFrom == null) continue;
+    const d = cur.km - prev.km;
+    const e = battery * (prev.socTo - cur.socFrom) / 100;
+    if (d <= 0 || e <= 0) continue;
+    const price = base.avgPrice || 0;
+    seg.set(cur.id, { l100: (e / d) * 100, e100: (price * e / d) * 100, dist: d });
+    totE += e; totD += d; totC += price * e;
+  }
+  if (!seg.size) return base;
+  const withSeg = s.filter((e) => seg.has(e.id));
+  return {
+    ...base,
+    seg,
+    series: withSeg.map((e) => ({ date: e.date, v: seg.get(e.id).l100 })),
+    avg: (totE / totD) * 100,
+    avgCost: (totC / totD) * 100,
+    last: seg.get(withSeg[withSeg.length - 1].id).l100,
+    estimated: false,
+    method: 'soc'
+  };
+}
+
 // ---------- Calendário (.ics) ----------
 const icsEsc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 const icsDate = (iso) => iso.replace(/-/g, '');
