@@ -23,9 +23,16 @@ const TABS = {
   profile: { title: 'Perfil', label: 'Perfil', icon: 'user' }
 };
 
-const FUEL_TYPES = ['Gasóleo', 'Gasolina 95', 'Gasolina 98', 'GPL'];
+// Combustível de cada abastecimento (inclui as versões aditivadas)
+const FUEL_TYPES = [
+  'Gasóleo', 'Gasóleo aditivado',
+  'Gasolina 95', 'Gasolina 95 aditivada',
+  'Gasolina 98', 'Gasolina 98 aditivada',
+  'GPL'
+];
 // Energia do carro: combustível, híbrido plug-in (combustível + eletricidade) ou elétrico
-const CAR_ENERGY = [...FUEL_TYPES, 'Híbrido plug-in', 'Elétrico'];
+const CAR_FUELS = ['Gasóleo', 'Gasolina 95', 'Gasolina 98', 'GPL'];
+const CAR_ENERGY = [...CAR_FUELS, 'Híbrido plug-in', 'Elétrico'];
 const CHARGE_TYPES = { casa: 'Casa', ac: 'Posto público (AC)', dc: 'Carregamento rápido (DC)', trabalho: 'Trabalho', outro: 'Outro' };
 
 const MAINT_CATS = {
@@ -74,14 +81,21 @@ const isEV = (c) => c?.fuel === 'Elétrico';
 const isPHEV = (c) => c?.fuel === 'Híbrido plug-in';
 const usesFuel = (c) => !isEV(c);
 const usesElec = (c) => isEV(c) || isPHEV(c);
-const liquidType = (c) => (FUEL_TYPES.includes(c?.fuel) ? c.fuel : 'Gasolina 95');
+// Combustível sugerido: o último que meteste neste carro, senão o do carro
+const liquidType = (c) => {
+  const last = c ? liquidOf(c.id).filter((f) => f.fuelType).sort(byDateDesc)[0] : null;
+  if (last && FUEL_TYPES.includes(last.fuelType)) return last.fuelType;
+  return CAR_FUELS.includes(c?.fuel) ? c.fuel : 'Gasolina 95';
+};
 const maintOf = (id) => S.maint.filter((m) => m.carId === id);
 const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
 const activeReminders = () => S.reminders.filter((r) => !r.done && S.cars.some((c) => c.id === r.carId));
 const currentKm = (c) =>
   Math.max(+c.initialKm || 0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0));
-const lastPrice = (id) => {
-  const l = liquidOf(id).sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km)[0];
+// Último preço pago, de preferência pelo mesmo combustível (o aditivado é mais caro)
+const lastPrice = (id, type) => {
+  const sorted = liquidOf(id).sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km);
+  const l = (type && sorted.find((x) => x.fuelType === type)) || sorted[0];
   return l ? l.pricePerL : null;
 };
 const lastElecPrice = (id, type) => {
@@ -471,7 +485,7 @@ function energyRow(f, st) {
     <span class="item-main">
       <b>${U.esc(f.station || 'Abastecimento')}</b>
       <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ''}</small>
-      <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L</small>
+      <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L${/aditivad/i.test(f.fuelType || '') ? ' · aditivado' : ''}</small>
     </span>
     <span class="item-side">
       <b>${U.eur(f.total)}</b>
@@ -650,7 +664,7 @@ function viewProfile() {
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.3</p>`;
+  <p class="foot">Vitas 1.3.1</p>`;
   return split(a, b);
 }
 
@@ -990,7 +1004,8 @@ function fuelForm(existing) {
   const isNew = !existing;
   const prevKm = Math.max(0, ...fuelOf(c.id).filter((x) => x.id !== f.id).map((x) => +x.km || 0));
   const stations = [...new Set(S.fuel.filter((x) => x.kind !== 'elec').map((x) => x.station).filter(Boolean))];
-  const price = isNew ? lastPrice(c.id) : f.pricePerL;
+  const fuelType = f.fuelType || liquidType(c);
+  const price = isNew ? lastPrice(c.id, fuelType) : f.pricePerL;
   openSheet({
     title: isNew ? 'Abastecimento' : 'Editar abastecimento',
     body:
@@ -1009,7 +1024,7 @@ function fuelForm(existing) {
       ) +
       group(
         row('Atestei (encheu até cima)', toggle('full', isNew ? true : f.full)) +
-        row('Combustível', select('fuelType', objFrom(FUEL_TYPES), f.fuelType || liquidType(c))),
+        row('Combustível', select('fuelType', objFrom(FUEL_TYPES), fuelType)),
         'Não importa se o depósito estava na reserva ou a meio: se encheste até cima, ativa. Os litros que entram são o que o carro gastou desde o último atesto. Se só meteste um valor (ex.: 20 €), desativa.'
       ) +
       group(
@@ -1023,6 +1038,16 @@ function fuelForm(existing) {
       let order = price != null && isNew ? ['pricePerL'] : existing ? ['liters', 'pricePerL'] : [];
       const get = (n) => U.parseNum(form.elements[n].value);
       const set = (n, v, d) => { form.elements[n].value = v == null || !isFinite(v) ? '' : v.toFixed(d).replace('.', ','); };
+      // Ao mudar de combustível (ex.: para aditivado), sugere o último preço desse tipo
+      form.elements.pricePerL.addEventListener('input', () => { form.elements.pricePerL.dataset.touched = '1'; });
+      form.elements.fuelType.addEventListener('change', () => {
+        if (!isNew || form.elements.pricePerL.dataset.touched) return;
+        const p = lastPrice(c.id, form.elements.fuelType.value);
+        if (p == null) return;
+        form.elements.pricePerL.value = p.toFixed(3).replace('.', ',');
+        form.elements.pricePerL.dispatchEvent(new Event('input'));
+        delete form.elements.pricePerL.dataset.touched;
+      });
       F.forEach((n) => form.elements[n].addEventListener('input', () => {
         order = [n, ...order.filter((x) => x !== n)].slice(0, 2);
         if (order.length < 2) return;
