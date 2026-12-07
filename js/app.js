@@ -91,6 +91,9 @@ const liquidType = (c) => {
 const maintOf = (id) => S.maint.filter((m) => m.carId === id);
 const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
 const activeReminders = () => S.reminders.filter((r) => !r.done && S.cars.some((c) => c.id === r.carId));
+// Quilómetros do carro: um só valor, que sobe sozinho com cada registo
+const bumpKm = (c, km) => { if (c && km != null && km > (+c.initialKm || 0)) c.initialKm = km; };
+const recordsKm = (c) => Math.max(0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0));
 const currentKm = (c) =>
   Math.max(+c.initialKm || 0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0));
 // Último preço pago, de preferência pelo mesmo combustível (o aditivado é mais caro)
@@ -786,7 +789,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.6.1</p>`;
+  <p class="foot">Vitas 1.6.2</p>`;
   return split(a, b);
 }
 
@@ -1067,8 +1070,8 @@ function carForm(existing) {
         row('Cor', text('color', c.color, 'Opcional')) +
         row('1.ª matrícula', date('firstReg', c.firstReg)) +
         row('Categoria', select('category', CATEGORIES, c.category || 'passageiros')) +
-        row('Km atuais', intIn('initialKm', c.initialKm, 'Opcional')),
-        'A data da 1.ª matrícula e a categoria servem para calcular a inspeção e o mês do IUC.', 'Identificação'
+        row('Quilómetros atuais', intIn('initialKm', existing ? currentKm(c) || '' : '', 'Opcional')),
+        'Os quilómetros atualizam-se sozinhos sempre que registas um abastecimento, carregamento ou manutenção. A data da 1.ª matrícula e a categoria servem para calcular a inspeção e o mês do IUC.', 'Identificação'
       ) +
       group(
         row('Energia', select('fuel', objFrom(CAR_ENERGY), c.fuel || 'Gasóleo')) +
@@ -1115,6 +1118,9 @@ function carForm(existing) {
     onSubmit: (d, form) => {
       if (!d.name && !d.brand && !d.model) return invalid(form, 'name', 'Dá um nome ou modelo ao carro');
       const n = (v) => U.parseNum(v);
+      const lastKm = existing ? recordsKm(existing) : 0;
+      if (n(d.initialKm) != null && n(d.initialKm) < lastKm)
+        return invalid(form, 'initialKm', `O último registo já tem ${U.km(lastKm)}. Os quilómetros não podem ser menos do que isso.`);
       const data = {
         name: d.name.trim(), brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
         plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
@@ -1242,6 +1248,7 @@ function fuelForm(existing) {
       };
       if (isNew) S.fuel.push({ id: uid(), carId: c.id, ...data });
       else Object.assign(existing, data);
+      bumpKm(c, data.km);
       toast(isNew ? 'Abastecimento registado' : 'Guardado');
       commit();
     },
@@ -1342,6 +1349,7 @@ function chargeForm(existing) {
       };
       if (isNew) S.fuel.push({ id: uid(), carId: c.id, ...data });
       else Object.assign(existing, data);
+      bumpKm(c, data.km);
       toast(isNew ? 'Carregamento registado' : 'Guardado');
       commit();
     },
@@ -1395,6 +1403,7 @@ function maintForm(existing) {
       const data = { category: d.category, desc: d.desc.trim(), cost, date: d.date, km: U.parseNum(d.km), shop: d.shop.trim(), notes: d.notes.trim() };
       if (isNew) S.maint.push({ id: uid(), carId: c.id, ...data });
       else Object.assign(existing, data);
+      bumpKm(c, data.km);
       toast(isNew ? 'Manutenção registada' : 'Guardado');
       commit();
     },
@@ -2266,6 +2275,10 @@ window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
   };
   requestAnimationFrame(() => requestAnimationFrame(hide));
 })();
+
+// Alinha os km guardados no carro com os registos (dados antigos)
+S.cars.forEach((c) => bumpKm(c, recordsKm(c)));
+save(S);
 
 render();
 sync.init();
