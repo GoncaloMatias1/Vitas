@@ -786,7 +786,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.6</p>`;
+  <p class="foot">Vitas 1.6.1</p>`;
   return split(a, b);
 }
 
@@ -966,31 +966,48 @@ function syncInsuranceReminder(c) {
 // (fica com ~50 KB, para caber nos dados sincronizados).
 function pickImage() {
   return new Promise((resolve) => {
+    // No iPhone, um <input> criado só em memória pode nunca avisar que a foto
+    // foi escolhida. Por isso fica (escondido) dentro da página até ao fim.
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.onchange = async () => {
+    input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(input);
+    const done = (v) => { input.remove(); resolve(v); };
+    input.addEventListener('change', async () => {
       const file = input.files && input.files[0];
-      if (!file) return resolve(null);
-      try { resolve(await squareJpeg(file, 640)); }
-      catch { toast('Não foi possível ler a imagem'); resolve(null); }
-    };
+      if (!file) return done(null);
+      toast('A preparar a foto…');
+      try { done(await squareJpeg(file, 640)); }
+      catch { toast('Não foi possível ler esta imagem'); done(null); }
+    }, { once: true });
     input.click();
+  });
+}
+
+// Abre a imagem (com alternativa para browsers sem img.decode) e recorta em quadrado
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
   });
 }
 
 async function squareJpeg(file, size) {
   const url = URL.createObjectURL(file);
   try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
+    const img = await loadImage(url);
     const w = img.naturalWidth, h = img.naturalHeight, s = Math.min(w, h);
+    if (!s) throw new Error('imagem vazia');
     const out = Math.min(size, s);
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = out;
     canvas.getContext('2d').drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, out, out);
-    return canvas.toDataURL('image/jpeg', 0.8);
+    const data = canvas.toDataURL('image/jpeg', 0.8);
+    if (!data.startsWith('data:image/jpeg')) throw new Error('falhou a conversão');
+    return data;
   } finally {
     URL.revokeObjectURL(url);
   }
