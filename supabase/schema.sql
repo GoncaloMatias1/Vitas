@@ -28,7 +28,82 @@ create or replace function public.ping()
 returns text
 language sql
 stable
+set search_path = ''
 as $$ select 'pong'::text $$;
 
 revoke all on function public.ping() from public;
 grant execute on function public.ping() to anon, authenticated;
+
+-- 3. Amigos ------------------------------------------------------------
+
+-- Perfis públicos: nome de utilizador para os amigos te encontrarem.
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text not null unique check (username ~ '^[a-z0-9_.]{3,20}$'),
+  display_name text check (display_name is null or char_length(display_name) <= 40),
+  created_at timestamptz not null default now()
+);
+alter table public.profiles enable row level security;
+grant select, insert, update, delete on public.profiles to authenticated;
+create policy "ver perfis" on public.profiles for select to authenticated using (true);
+create policy "criar o meu perfil" on public.profiles for insert to authenticated with check ((select auth.uid()) = id);
+create policy "editar o meu perfil" on public.profiles for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
+create policy "apagar o meu perfil" on public.profiles for delete to authenticated using ((select auth.uid()) = id);
+
+-- Pedidos de amizade (pending) e amizades (accepted). Só quem recebe pode aceitar.
+create table public.friendships (
+  id uuid primary key default gen_random_uuid(),
+  requester uuid not null references auth.users(id) on delete cascade,
+  addressee uuid not null references auth.users(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'accepted')),
+  created_at timestamptz not null default now(),
+  check (requester <> addressee)
+);
+create unique index friendships_pair on public.friendships (least(requester, addressee), greatest(requester, addressee));
+create index friendships_addressee on public.friendships (addressee);
+alter table public.friendships enable row level security;
+grant select, insert, update, delete on public.friendships to authenticated;
+create policy "ver os meus pedidos" on public.friendships for select to authenticated
+  using ((select auth.uid()) in (requester, addressee));
+create policy "enviar pedido" on public.friendships for insert to authenticated
+  with check ((select auth.uid()) = requester and status = 'pending');
+create policy "aceitar pedido" on public.friendships for update to authenticated
+  using ((select auth.uid()) = addressee) with check ((select auth.uid()) = addressee and status = 'accepted');
+create policy "remover amizade" on public.friendships for delete to authenticated
+  using ((select auth.uid()) in (requester, addressee));
+
+-- Função usada pelas regras, num esquema privado (fora da API).
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+create or replace function private.are_friends(a uuid, b uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.friendships f
+    where f.status = 'accepted'
+      and ((f.requester = a and f.addressee = b) or (f.requester = b and f.addressee = a))
+  )
+$$;
+revoke all on function private.are_friends(uuid, uuid) from public, anon;
+grant execute on function private.are_friends(uuid, uuid) to authenticated;
+
+-- O que cada pessoa escolhe partilhar de cada carro. Só o dono e os amigos leem.
+create table public.shared_cars (
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  car_id text not null,
+  data jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, car_id)
+);
+alter table public.shared_cars enable row level security;
+grant select, insert, update, delete on public.shared_cars to authenticated;
+create policy "ver carros partilhados" on public.shared_cars for select to authenticated
+  using ((select auth.uid()) = owner_id or private.are_friends(owner_id, (select auth.uid())));
+create policy "partilhar os meus carros" on public.shared_cars for insert to authenticated
+  with check ((select auth.uid()) = owner_id);
+create policy "atualizar os meus carros" on public.shared_cars for update to authenticated
+  using ((select auth.uid()) = owner_id) with check ((select auth.uid()) = owner_id);
+create policy "deixar de partilhar" on public.shared_cars for delete to authenticated
+  using ((select auth.uid()) = owner_id);

@@ -2,7 +2,7 @@
 // Estratégia "network-first": online vai sempre buscar a versão mais recente,
 // offline usa a cópia guardada. Os dados do utilizador NÃO passam por aqui
 // (ficam no localStorage), por isso uma atualização nunca apaga dados.
-const CACHE = 'vitas-v8';
+const CACHE = 'vitas-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/utils.js',
   './js/icons.js',
   './js/sync.js',
+  './js/social.js',
   './js/config.js',
   './js/vendor/supabase.js',
   './manifest.webmanifest',

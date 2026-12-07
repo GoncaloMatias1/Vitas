@@ -1,5 +1,6 @@
 import { load, save, uid, normalize, requestPersist, empty } from './store.js';
-import { createSync, authError } from './sync.js';
+import { createSync, authError, sb } from './sync.js';
+import * as social from './social.js';
 import { icon } from './icons.js';
 import * as U from './utils.js';
 
@@ -113,9 +114,10 @@ const sync = createSync({
     S = { ...S, cars: arr(d.cars), fuel: arr(d.fuel), maint: arr(d.maint), reminders: arr(d.reminders) };
     if (!S.cars.some((c) => c.id === S.activeCarId)) S.activeCarId = S.cars[0]?.id || null;
     save(S);
+    sharesDirty = true;
     render();
   },
-  onChange: () => render(),
+  onChange: () => { render(); schedulePublish(); refreshFriendCount(); },
   onRecovery: () => newPasswordSheet()
 });
 const loggedIn = () => !!sync.state.user;
@@ -123,7 +125,9 @@ const loggedIn = () => !!sync.state.user;
 function commit() {
   save(S);
   sync.markDirty();
+  sharesDirty = true;
   render();
+  schedulePublish();
 }
 
 // ------------------------------------------------------------------
@@ -748,6 +752,10 @@ function viewProfile() {
 
   const a = `${installBanner()}
   ${accountSection()}
+  ${sync.configured() ? `<h4 class="section">Amigos</h4>
+  <div class="card list"><button class="item" data-action="friends">${tile('user', '#FF2D55')}
+    <span class="item-main"><b>Amigos</b><small class="wrap">${loggedIn() ? 'Vê os carros dos teus amigos e partilha os teus.' : 'Cria conta para adicionares amigos.'}</small></span>
+    ${ui.pendingFriends ? `<em class="pill red">${ui.pendingFriends} ${ui.pendingFriends === 1 ? 'pedido' : 'pedidos'}</em>` : icon('chevronRight', 'sm muted')}</button></div>` : ''}
   <h4 class="section">Os teus carros</h4>
   <div class="card list">${cars}
     <button class="item" data-action="add-car">${tile('plus', '#FF3B30')}<span class="item-main"><b class="accent">Adicionar carro</b></span></button>
@@ -770,7 +778,7 @@ function viewProfile() {
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.3.1</p>`;
+  <p class="foot">Vitas 1.5</p>`;
   return split(a, b);
 }
 
@@ -794,16 +802,19 @@ function renderTabbar() {
     bar.innerHTML = `<span class="tab-ind" aria-hidden="true"></span>` +
       Object.entries(TABS).map(([k, t]) => `
         <button class="tab" data-action="goto" data-tab="${k}">
-          ${icon(t.icon)}<span>${t.label}</span>${k === 'rem' ? '<i class="badge" hidden></i>' : ''}
+          ${icon(t.icon)}<span>${t.label}</span>${k === 'rem' || k === 'profile' ? '<i class="badge" hidden></i>' : ''}
         </button>`).join('');
     bar.classList.add('no-anim');
     tabbarBuilt = true;
   }
   bar.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
   const due = activeReminders().filter((r) => U.daysUntil(r.dueDate) <= 30).length;
-  const badge = bar.querySelector('.badge');
+  const badge = bar.querySelector('[data-tab="rem"] .badge');
   badge.hidden = !due;
   badge.textContent = due || '';
+  const fb = bar.querySelector('[data-tab="profile"] .badge');
+  fb.hidden = !ui.pendingFriends;
+  fb.textContent = ui.pendingFriends || '';
   moveIndicator();
   if (bar.classList.contains('no-anim')) requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.remove('no-anim')));
 }
@@ -1003,6 +1014,10 @@ function carForm(existing) {
       };
       form.elements.fuel.addEventListener('change', energy);
       energy();
+      form.elements.share_on?.addEventListener('change', (e) => {
+        form.querySelector('.share-box').dataset.share = e.target.checked ? 'on' : 'off';
+        if (e.target.checked && !loggedIn()) toast('Precisas de conta para partilhar com amigos');
+      });
       form.addEventListener('click', async (e) => {
         const box = form.querySelector('.photo-pick');
         if (e.target.closest('[data-photo]')) {
@@ -1053,6 +1068,21 @@ function carForm(existing) {
         row('Valor (€)', dec('insuranceCost', c.insuranceCost, 'Opcional')),
         'Com a data do próximo pagamento, é criado um lembrete “Pagar seguro” que se repete sozinho.', 'Seguro'
       ) +
+      (sync.configured() ? (() => {
+        const sh = shareOf(c);
+        return `<div class="share-box" data-share="${sh.on ? 'on' : 'off'}">` + group(
+          row('Partilhar com amigos', toggle('share_on', sh.on)) +
+          `<div class="share-opts">` +
+          row('Foto', toggle('share_photo', sh.photo)) +
+          row('Matrícula', toggle('share_plate', sh.plate)) +
+          row('Ficha técnica', toggle('share_specs', sh.specs)) +
+          row('Quilómetros', toggle('share_km', sh.km)) +
+          row('Consumo médio', toggle('share_consumption', sh.consumption)) +
+          row('Gastos', toggle('share_costs', sh.costs)) +
+          `</div>`,
+          'Os teus amigos só veem o que estiver ligado aqui. Abastecimentos, manutenções, lembretes e seguro nunca são partilhados.', 'Amigos'
+        ) + '</div>';
+      })() : '') +
       (isNew ? group(row('Criar lembretes de inspeção e IUC', toggle('autoRem', true)), 'Os carros 100% elétricos estão isentos de IUC, por isso só é criado o lembrete da inspeção.') : ''),
     onSubmit: (d, form) => {
       if (!d.name && !d.brand && !d.model) return invalid(form, 'name', 'Dá um nome ou modelo ao carro');
@@ -1065,7 +1095,9 @@ function carForm(existing) {
         gearbox: d.gearbox, drive: d.drive, doors: n(d.doors), seats: n(d.seats), weight: n(d.weight),
         tyres: d.tyres.trim(), oil: d.oil.trim().toUpperCase(), co2: n(d.co2), euro: d.euro.trim(),
         insurer: d.insurer.trim(), policy: d.policy.trim(), insuranceDate: d.insuranceDate || null,
-        insurancePay: d.insurancePay, insuranceCost: n(d.insuranceCost)
+        insurancePay: d.insurancePay, insuranceCost: n(d.insuranceCost),
+        share: form.elements.share_on ? Object.fromEntries(['on', 'photo', 'plate', 'specs', 'km', 'consumption', 'costs']
+          .map((k) => [k, form.elements['share_' + k].checked])) : c.share
       };
       data.photo = photo;
       let target;
@@ -1572,11 +1604,245 @@ async function logout() {
     return;
   }
   localStorage.removeItem('vitas:guest');
+  social.forgetShares();
+  ui.pendingFriends = 0;
   S = { ...empty(), settings: S.settings };
   save(S);
   ui.authMode = 'login';
   render();
   toast('Sessão terminada');
+}
+
+// ------------------------------------------------------------------
+// Amigos
+// ------------------------------------------------------------------
+const SHARE_DEFAULTS = { on: false, photo: true, plate: false, specs: true, km: true, consumption: true, costs: false };
+const shareOf = (c) => ({ ...SHARE_DEFAULTS, ...(c.share || {}) });
+
+// O que os amigos veem de um carro, conforme as escolhas do dono
+function buildShared(c) {
+  const sh = shareOf(c);
+  if (!sh.on) return null;
+  const d = {
+    name: carName(c), brand: c.brand || '', model: c.model || '', version: c.version || '',
+    year: c.year || null, fuel: c.fuel || ''
+  };
+  if (sh.photo && c.photo) d.photo = c.photo;
+  if (sh.plate && c.plate) d.plate = c.plate;
+  if (sh.specs) {
+    d.specs = Object.fromEntries(Object.entries({
+      'Potência': c.hp ? `${U.num(c.hp, 0)} cv` : '',
+      'Cilindrada': c.cc ? `${U.num(c.cc, 0)} cm³` : '',
+      'Caixa': c.gearbox ? GEARBOX[c.gearbox] : '',
+      'Tração': c.drive ? DRIVE[c.drive] : '',
+      'Depósito': c.tank && usesFuel(c) ? `${U.num(c.tank, 0)} L` : '',
+      'Bateria': c.battery && usesElec(c) ? `${U.num(c.battery, 1)} kWh` : '',
+      'Autonomia': c.range && usesElec(c) ? `${U.num(c.range, 0)} km` : '',
+      'Portas': c.doors || '', 'Lugares': c.seats || '',
+      'Peso': c.weight ? `${U.num(c.weight, 0)} kg` : '',
+      'Pneus': c.tyres || '', 'Cor': c.color || ''
+    }).filter(([, v]) => v !== '' && v != null));
+  }
+  if (sh.km) d.km = currentKm(c) || null;
+  if (sh.consumption) {
+    const f = U.fuelStats(liquidOf(c.id));
+    const e = U.elecStats(elecOf(c.id), c.battery);
+    d.consumption = {
+      fuel: usesFuel(c) && f.avg != null ? { avg: +f.avg.toFixed(2), estimated: !!f.estimated } : null,
+      elec: usesElec(c) && e.avg != null ? { avg: +e.avg.toFixed(2), estimated: !!e.estimated } : null
+    };
+  }
+  if (sh.costs) {
+    const energy = sum(fuelOf(c.id), 'total');
+    const maint = sum(maintOf(c.id), 'cost');
+    const kms = [...fuelOf(c.id), ...maintOf(c.id)].map((x) => +x.km).filter(Boolean);
+    const dist = kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0;
+    d.costs = { energy: +energy.toFixed(2), maint: +maint.toFixed(2), perKm: dist ? +((energy + maint) / dist).toFixed(3) : null };
+  }
+  return d;
+}
+
+let sharesDirty = true;
+let shareTimer = null;
+function schedulePublish() {
+  if (!loggedIn() || !sharesDirty || sync.state.status === 'syncing') return;
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(async () => {
+    if (!loggedIn()) return;
+    sharesDirty = false;
+    const snaps = {};
+    S.cars.forEach((c) => { const d = buildShared(c); if (d) snaps[c.id] = d; });
+    try { await social.publishShares(sync.state.user.id, snaps); }
+    catch { sharesDirty = true; }
+  }, 2500);
+}
+
+// Pedidos de amizade por responder (para o número na barra)
+let friendCountAt = 0;
+async function refreshFriendCount(force = false) {
+  if (!loggedIn() || !sync.configured()) { ui.pendingFriends = 0; return; }
+  if (!force && Date.now() - friendCountAt < 60000) return;
+  friendCountAt = Date.now();
+  try {
+    const { count } = await sb().from('friendships').select('id', { count: 'exact', head: true })
+      .eq('addressee', sync.state.user.id).eq('status', 'pending');
+    if ((count || 0) !== ui.pendingFriends) { ui.pendingFriends = count || 0; render(); }
+  } catch { /* sem rede */ }
+}
+
+const loadingBody = (txt = 'A carregar…') => `<div class="welcome"><div class="spinner"></div><p class="welcome-text">${txt}</p></div>`;
+const avatar = (p) => `<span class="avatar">${U.esc((p.display_name || p.username || '?').trim()[0] || '?').toUpperCase()}</span>`;
+const personLine = (p) => `<b>${U.esc(p.display_name || '@' + p.username)}</b>${p.display_name ? `<small>@${U.esc(p.username)}</small>` : ''}`;
+
+async function friendsSheet() {
+  if (!loggedIn()) {
+    toast('Cria conta ou entra para adicionares amigos');
+    authSheet('signup');
+    return;
+  }
+  const uid = sync.state.user.id;
+  openSheet({ title: 'Amigos', body: loadingBody() });
+  let me, list;
+  try {
+    [me, list] = await Promise.all([social.myProfile(uid), social.listFriendships(uid)]);
+  } catch (err) {
+    openSheet({ title: 'Amigos', body: `<div class="card note">${icon('info', 'muted')}<p>${U.esc(authError(err))}</p></div>` });
+    return;
+  }
+  if (!me) return usernameSheet(null, true);
+
+  const incoming = list.filter((f) => f.status === 'pending' && f.incoming);
+  const outgoing = list.filter((f) => f.status === 'pending' && !f.incoming);
+  const friends = list.filter((f) => f.status === 'accepted')
+    .sort((a, b) => (a.other.display_name || a.other.username).localeCompare(b.other.display_name || b.other.username));
+  ui.pendingFriends = incoming.length;
+  render();
+
+  openSheet({
+    title: 'Amigos',
+    body: `
+      <div class="card list me-card">
+        <button type="button" class="item" data-edit-profile>${avatar(me)}
+          <span class="item-main">${personLine(me)}<small class="wrap">Os teus amigos encontram-te por este nome de utilizador.</small></span>
+          ${icon('chevronRight', 'sm muted')}</button>
+      </div>
+      <p class="group-head">Adicionar amigo</p>
+      <div class="group add-friend">
+        <label class="row"><span>@</span><input type="text" name="friend" placeholder="nome de utilizador" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <button type="button" class="btn primary wide" data-add-friend>${icon('plus')}Enviar pedido</button>
+      ${incoming.length ? `<p class="group-head">Pedidos recebidos</p>
+        <div class="group">${incoming.map((f) => `<div class="row person">${avatar(f.other)}<span class="person-main">${personLine(f.other)}</span>
+          <button type="button" class="btn small" data-accept="${f.id}">Aceitar</button>
+          <button type="button" class="btn small ghost" data-decline="${f.id}">Recusar</button></div>`).join('')}</div>` : ''}
+      <p class="group-head">Os teus amigos</p>
+      ${friends.length
+        ? `<div class="group">${friends.map((f) => `<button type="button" class="row person" data-friend="${f.id}">${avatar(f.other)}
+            <span class="person-main">${personLine(f.other)}</span>${icon('chevronRight', 'sm muted')}</button>`).join('')}</div>`
+        : `<p class="group-foot">Ainda não tens amigos. Envia um pedido com o nome de utilizador de alguém.</p>`}
+      ${outgoing.length ? `<p class="group-head">Pedidos enviados</p>
+        <div class="group">${outgoing.map((f) => `<div class="row person">${avatar(f.other)}<span class="person-main">${personLine(f.other)}<small>À espera de resposta</small></span>
+          <button type="button" class="btn small ghost" data-decline="${f.id}">Cancelar</button></div>`).join('')}</div>` : ''}
+      <p class="group-foot">Os amigos só veem os carros que escolheres partilhar, e só o que escolheres mostrar. Isso define-se em cada carro, em Editar carro → Partilhar com amigos.</p>`,
+    onMount: (form) => {
+      const add = async () => {
+        const name = social.cleanUsername(form.elements.friend.value);
+        if (!social.validUsername(name)) return invalid(form, 'friend', 'Nome de utilizador inválido');
+        if (name === me.username) return invalid(form, 'friend', 'Esse és tu!');
+        try {
+          const other = await social.findUser(name);
+          if (!other) return invalid(form, 'friend', `Não existe ninguém com o nome @${name}`);
+          await social.sendRequest(uid, other.id);
+          toast(`Pedido enviado a @${name}`);
+          friendsSheet();
+        } catch (err) { toast(authError(err)); }
+      };
+      form.elements.friend.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+      form.addEventListener('click', async (e) => {
+        const t = e.target;
+        if (t.closest('[data-add-friend]')) return add();
+        if (t.closest('[data-edit-profile]')) return usernameSheet(me);
+        const acc = t.closest('[data-accept]')?.dataset.accept;
+        const dec = t.closest('[data-decline]')?.dataset.decline;
+        const fr = t.closest('[data-friend]')?.dataset.friend;
+        try {
+          if (acc) { await social.accept(acc); toast('Pedido aceite'); friendsSheet(); }
+          if (dec) { await social.remove(dec); friendsSheet(); }
+          if (fr) friendCarsSheet(friends.find((f) => f.id === fr));
+        } catch (err) { toast(authError(err)); }
+      });
+    }
+  });
+}
+
+function usernameSheet(me, first = false) {
+  openSheet({
+    title: first ? 'Cria o teu perfil' : 'O teu perfil',
+    body:
+      (first ? `<p class="group-foot">Escolhe um nome de utilizador para os teus amigos te encontrarem.</p>` : '') +
+      group(
+        row('Utilizador', `<input type="text" name="username" value="${U.esc(me?.username || '')}" placeholder="ex.: goncalo_m" autocapitalize="off" autocomplete="off" spellcheck="false">`) +
+        row('Nome', text('display', me?.display_name, 'Opcional')),
+        'Entre 3 e 20 caracteres: letras minúsculas, números, ponto ou _.'
+      ),
+    submit: 'Guardar',
+    onSubmit: (d, form) => {
+      const u = social.cleanUsername(d.username);
+      if (!social.validUsername(u)) return invalid(form, 'username', 'Nome de utilizador inválido');
+      setBusy(form, true);
+      social.saveProfile(sync.state.user.id, u, d.display.trim())
+        .then(() => { toast('Perfil guardado'); friendsSheet(); })
+        .catch((err) => { toast(authError(err)); setBusy(form, false); });
+      return false;
+    }
+  });
+}
+
+async function friendCarsSheet(f) {
+  const p = f.other;
+  openSheet({ title: U.esc(p.display_name || '@' + p.username), body: loadingBody() });
+  let cars;
+  try { cars = await social.friendCars(p.id); }
+  catch (err) { toast(authError(err)); return friendsSheet(); }
+  const kv = (label, value) => (value == null || value === '' ? '' : `<div class="kv"><span>${label}</span><b>${value}</b></div>`);
+  const carCard = ({ data: d }) => {
+    const cons = d.consumption
+      ? [d.consumption.fuel ? `${d.consumption.fuel.estimated ? '≈ ' : ''}${U.num(d.consumption.fuel.avg, 1)} L/100 km` : '',
+         d.consumption.elec ? `${d.consumption.elec.estimated ? '≈ ' : ''}${U.num(d.consumption.elec.avg, 1)} kWh/100 km` : '']
+          .filter(Boolean).join('<br>')
+      : '';
+    return `<div class="card friend-car">
+      <div class="car-hero">
+        ${carImg({ photo: d.photo }, 'car-hero-img')}
+        <div class="car-hero-main"><h2>${U.esc(d.name)}</h2>
+          <small>${U.esc([d.brand, d.model, d.version].filter(Boolean).join(' ') || '—')}${d.year ? ' · ' + d.year : ''}</small>
+          ${plate(d.plate)}</div>
+      </div>
+      <div class="kvs flat">
+        ${kv('Energia', U.esc(d.fuel))}
+        ${d.km ? kv('Quilómetros', U.km(d.km)) : ''}
+        ${cons ? kv('Consumo médio', cons) : ''}
+        ${d.costs ? kv('Gasto (energia + manutenção)', U.eur(d.costs.energy + d.costs.maint)) : ''}
+        ${d.costs?.perKm ? kv('Custo por km', U.num(d.costs.perKm, 2) + ' €/km') : ''}
+        ${d.specs ? Object.entries(d.specs).map(([k, v]) => kv(U.esc(k), U.esc(v))).join('') : ''}
+      </div>
+    </div>`;
+  };
+  openSheet({
+    title: U.esc(p.display_name || '@' + p.username),
+    body: `<button type="button" class="btn ghost small back" data-back>${icon('chevronRight', 'sm flip')}Amigos</button>
+      ${cars.length ? `<div class="stack">${cars.map(carCard).join('')}</div>`
+        : `<div class="card empty"><div class="empty-ico">${icon('car')}</div><h3>Nada partilhado</h3><p>${U.esc(p.display_name || '@' + p.username)} ainda não partilhou nenhum carro contigo.</p></div>`}
+      <button type="button" class="btn danger wide" data-unfriend>Remover amigo</button>`,
+    onMount: (form) => form.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-back]')) friendsSheet();
+      if (e.target.closest('[data-unfriend]')) {
+        if (!confirm(`Remover ${p.display_name || '@' + p.username} dos amigos? Deixam de ver os carros um do outro.`)) return;
+        try { await social.remove(f.id); toast('Amigo removido'); friendsSheet(); }
+        catch (err) { toast(authError(err)); }
+      }
+    })
+  });
 }
 
 // ------------------------------------------------------------------
@@ -1782,6 +2048,7 @@ const actions = {
   unguest: () => { localStorage.removeItem('vitas:guest'); ui.authMode = 'signup'; render(); },
   'sync-now': () => sync.syncNow(),
   'change-pass': () => newPasswordSheet(),
+  friends: () => friendsSheet(),
   wipe: () => {
     if (!confirm(loggedIn()
       ? 'Apagar TODOS os dados da Vitas, neste aparelho E na tua conta? Isto não se pode desfazer.'
@@ -1872,5 +2139,5 @@ if ('serviceWorker' in navigator) {
 }
 checkNotify();
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { render(); checkNotify(); sync.syncNow(); }
+  if (document.visibilityState === 'visible') { render(); checkNotify(); sync.syncNow(); refreshFriendCount(); }
 });
