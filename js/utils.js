@@ -124,12 +124,18 @@ export function fuelStats(entries) {
   const withSeg = s.filter((e) => seg.has(e.id));
   const last = withSeg.length ? seg.get(withSeg[withSeg.length - 1].id) : null;
   const kms = s.map((e) => e.km).filter((n) => n != null);
-  let est = null, estCost = null;
-  if (!totD && s.length >= 2) {
-    const d = s[s.length - 1].km - s[0].km;
-    const L = s.slice(1).reduce((a, e) => a + (+e.liters || 0), 0);
-    const C = s.slice(1).reduce((a, e) => a + (+e.total || 0), 0);
-    if (d > 0 && L > 0) { est = (L / d) * 100; estCost = (C / d) * 100; }
+  // Estimativa (sem dois atestos): usa só os registos seguidos desde o último
+  // "falta registar o anterior", porque antes disso faltam litros e o
+  // consumo sairia demasiado baixo.
+  let est = null, estCost = null, estFrom = null;
+  let start = 0;
+  s.forEach((e, i) => { if (e.missed) start = i; });
+  const run = s.slice(start);
+  if (!totD && run.length >= 2) {
+    const d = run[run.length - 1].km - run[0].km;
+    const L = run.slice(1).reduce((a, e) => a + (+e.liters || 0), 0);
+    const C = run.slice(1).reduce((a, e) => a + (+e.total || 0), 0);
+    if (d > 0 && L > 0) { est = (L / d) * 100; estCost = (C / d) * 100; estFrom = run[0].date; }
   }
   return {
     seg,
@@ -137,6 +143,7 @@ export function fuelStats(entries) {
     avg: totD ? (totL / totD) * 100 : est,
     avgCost: totD ? (totC / totD) * 100 : estCost,
     estimated: !totD && est != null,
+    estFrom,
     last: last ? last.l100 : null,
     totalSpent: s.reduce((a, e) => a + (+e.total || 0), 0),
     totalLiters: s.reduce((a, e) => a + (+e.liters || 0), 0),

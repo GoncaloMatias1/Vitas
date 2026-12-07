@@ -175,6 +175,87 @@ function bars(data, { fmt = (v) => U.num(v, 1), avg = null, showValues = true } 
   return `<svg viewBox="0 0 ${W} ${H}" class="chart" preserveAspectRatio="none">${out}</svg>`;
 }
 
+// ---------- Gráficos com scroll horizontal ----------
+// Os gráficos são desenhados depois de a página aparecer, já com a largura
+// real do cartão. Se houver mais dados do que cabem, desliza-se para o lado;
+// abrem sempre no fim (os dados mais recentes).
+const chartSpecs = new Map();
+let chartSeq = 0;
+function chartSlot(build, n, minCol = 46) {
+  const id = `c${++chartSeq}`;
+  chartSpecs.set(id, { build, n, minCol });
+  return `<div class="hscroll" data-chart="${id}"></div>`;
+}
+function hydrateCharts() {
+  document.querySelectorAll('.hscroll[data-chart]').forEach((el) => {
+    const spec = chartSpecs.get(el.dataset.chart);
+    if (!spec || !el.clientWidth) return;
+    const W = Math.max(el.clientWidth, spec.n * spec.minCol);
+    el.innerHTML = spec.build(W);
+    el.classList.toggle('scrolls', W > el.clientWidth + 1);
+    el.scrollLeft = el.scrollWidth;
+  });
+}
+window.addEventListener('resize', () => hydrateCharts());
+
+// Barras (uma por mês ou por atesto). data: [{label, parts:[{v,color}]}]
+function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
+  const H = 160, bottom = 22, top = 20;
+  const n = data.length || 1;
+  const totals = data.map((d) => d.parts.reduce((a, p) => a + p.v, 0));
+  const max = Math.max(...totals, avg || 0) * 1.1 || 1;
+  const bw = W / n;
+  const h = (v) => (v / max) * (H - bottom - top);
+  let out = '';
+  data.forEach((d, i) => {
+    const w = Math.min(bw * 0.6, 30);
+    const x = i * bw + (bw - w) / 2;
+    let y = H - bottom;
+    d.parts.forEach((p, k) => {
+      const ph = h(p.v);
+      if (ph <= 0) return;
+      y -= ph;
+      const last = k === d.parts.length - 1 || d.parts.slice(k + 1).every((q) => q.v <= 0);
+      out += `<rect x="${x}" y="${y}" width="${w}" height="${ph}" rx="${last ? Math.min(6, w / 2) : 0}" fill="${p.color}"/>`;
+      if (!last) out += `<rect x="${x}" y="${y}" width="${w}" height="${Math.min(ph, 6)}" fill="${p.color}"/>`;
+    });
+    if (totals[i] > 0) out += `<text x="${x + w / 2}" y="${y - 6}" class="cv">${fmt(totals[i])}</text>`;
+    out += `<text x="${x + w / 2}" y="${H - 6}" class="cl">${U.esc(d.label)}</text>`;
+  });
+  if (avg) {
+    const y = H - bottom - h(avg);
+    out += `<line x1="0" x2="${W}" y1="${y}" y2="${y}" class="avg"/>`;
+  }
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart">${out}</svg>`;
+}
+
+// Linhas (evolução do preço). points: [{label, key, v}] por ordem de data
+const LINE_COLORS = ['var(--accent)', '#FF9500', '#5856D6', '#0A84FF', '#AF52DE', '#34C759', '#8E8E93'];
+function linesSvg(points, keys, W, { dec = 3 } = {}) {
+  const H = 170, bottom = 22, top = 22;
+  const n = points.length || 1;
+  const step = W / n;
+  const vals = points.map((p) => p.v);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 0.02) { lo -= 0.05; hi += 0.05; }
+  const padV = (hi - lo) * 0.15;
+  lo -= padV; hi += padV;
+  const x = (i) => i * step + step / 2;
+  const y = (v) => top + (1 - (v - lo) / (hi - lo)) * (H - top - bottom);
+  let out = '';
+  keys.forEach((k, ki) => {
+    const color = LINE_COLORS[ki % LINE_COLORS.length];
+    const idx = points.map((p, i) => (p.key === k ? i : -1)).filter((i) => i >= 0);
+    if (idx.length > 1) out += `<polyline points="${idx.map((i) => `${x(i)},${y(points[i].v)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    idx.forEach((i) => {
+      out += `<circle cx="${x(i)}" cy="${y(points[i].v)}" r="4" fill="${color}" stroke="var(--bg)" stroke-width="1.5"/>`;
+      out += `<text x="${x(i)}" y="${y(points[i].v) - 9}" class="cv">${U.num(points[i].v, dec)}</text>`;
+    });
+  });
+  points.forEach((p, i) => { out += `<text x="${x(i)}" y="${H - 6}" class="cl">${U.esc(p.label)}</text>`; });
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart">${out}</svg>`;
+}
+
 function backupBanner() {
   if (loggedIn()) return '';
   const hasData = S.fuel.length + S.maint.length >= 3;
@@ -392,15 +473,20 @@ function viewFuel(c) {
   const month = U.todayISO().slice(0, 7);
   const monthSpent = sum(list.filter((f) => f.date.startsWith(month)), 'total');
 
+  // Todos os meses desde o primeiro registo (mínimo 6), para deslizar para trás
+  const firstDate = [...all, ...maintOf(c.id)].map((x) => x.date).sort()[0] || U.todayISO();
   const months = [];
-  const d = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
+  const now = new Date();
+  const f0 = U.fromISO(firstDate);
+  let mStart = new Date(f0.getFullYear(), f0.getMonth(), 1);
+  const minStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+  if (mStart > minStart) mStart = minStart;
+  for (let m = mStart; m <= now; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
     months.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`);
   }
   const sumMonth = (arr, key, field) => sum(arr.filter((x) => x.date.startsWith(key)), field);
   const monthly = months.map((k) => ({
-    label: U.monthShort(k),
+    label: U.monthShort(k) + (k.endsWith('-01') ? ` ${k.slice(2, 4)}` : ''),
     parts: [
       ...(usesFuel(c) ? [{ v: sumMonth(liquidOf(c.id), k, 'total'), color: 'var(--accent)' }] : []),
       ...(usesElec(c) ? [{ v: sumMonth(elecOf(c.id), k, 'total'), color: 'var(--green)' }] : []),
@@ -414,7 +500,7 @@ function viewFuel(c) {
   ].join(' ');
 
   const color = elec ? 'var(--green)' : 'var(--accent)';
-  const series = st.series.slice(-10).map((p) => ({
+  const series = st.series.map((p) => ({
     label: `${U.fromISO(p.date).getDate()}/${U.fromISO(p.date).getMonth() + 1}`,
     parts: [{ v: p.v, color }]
   }));
@@ -428,7 +514,7 @@ function viewFuel(c) {
 
   const hint = st.avg == null
     ? `<p class="hint">${elec ? 'Regista mais um carregamento para ver o consumo.' : 'Regista mais um abastecimento para ver o consumo.'}</p>`
-    : st.estimated ? `<p class="hint">Estimativa. Fica exato a partir de dois ${elec ? 'carregamentos até ao nível habitual' : 'atestos'}.</p>`
+    : st.estimated ? `<p class="hint">Estimativa desde ${U.dateShort(st.estFrom)}. Só é fiável se registaste todos os ${elec ? 'carregamentos' : 'abastecimentos'} desde aí. Fica exata a partir de dois ${elec ? 'carregamentos até ao nível habitual' : 'atestos'}.</p>`
     : st.method === 'soc' ? '<p class="hint">Calculado pela percentagem da bateria.</p>' : '';
 
   const segCtl = modes.length > 1 ? `<div class="seg seg-top">
@@ -454,12 +540,32 @@ function viewFuel(c) {
     <div class="card stat"><small>Preço médio</small><b>${U.num(st.avgPrice, elec ? 3 : 3)} €/${unit}</b></div>
     <div class="card stat"><small>${elec ? 'Energia carregada' : 'Km registados'}</small><b>${elec ? U.num(st.totalLiters, 0) + ' kWh' : U.km(st.distance)}</b></div>
   </div>
-  ${series.length >= 2 ? `<div class="card chart-card"><h4>Consumo por ${elec ? 'carregamento' : 'atesto'} <span>${unit}/100 km</span></h4>${bars(series, { avg: st.estimated ? null : st.avg })}</div>` : ''}
+  ${series.length >= 2 ? `<div class="card chart-card"><h4>Consumo por ${elec ? 'carregamento' : 'atesto'} <span>${unit}/100 km</span></h4>
+    ${chartSlot((W) => barsSvg(series, W, { avg: st.estimated ? null : st.avg }), series.length)}</div>` : ''}
+  ${priceCard(list, elec)}
   <div class="card chart-card"><h4>Gastos mensais
     <span class="legend">${legend}</span></h4>
-    ${bars(monthly, { fmt: (v) => U.num(v, 0) })}
+    ${chartSlot((W) => barsSvg(monthly, W, { fmt: (v) => U.num(v, 0) }), monthly.length)}
   </div>`;
   return split(a, rows);
+}
+
+// Evolução do preço por litro (ou por kWh), uma linha por tipo
+function priceCard(list, elec) {
+  const pts = [...list].filter((f) => f.pricePerL > 0).sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km);
+  if (pts.length < 2) return '';
+  const keyOf = (f) => (elec ? CHARGE_TYPES[f.chargeType] || 'Outro' : f.fuelType || 'Combustível');
+  const keys = [...new Set(pts.map(keyOf))];
+  const points = pts.map((f) => ({
+    label: `${U.fromISO(f.date).getDate()}/${U.fromISO(f.date).getMonth() + 1}`,
+    key: keyOf(f),
+    v: +f.pricePerL
+  }));
+  const legend = keys.length > 1
+    ? `<span class="legend">${keys.map((k, i) => `<i style="background:${LINE_COLORS[i % LINE_COLORS.length]}"></i>${U.esc(k)}`).join(' ')}</span>`
+    : `<span>€/${elec ? 'kWh' : 'L'}</span>`;
+  return `<div class="card chart-card"><h4>Preço ${elec ? 'da eletricidade' : 'do combustível'} ${legend}</h4>
+    ${chartSlot((W) => linesSvg(points, keys, W), points.length, 54)}</div>`;
 }
 
 // Linha da lista de consumos (abastecimento ou carregamento)
@@ -484,7 +590,7 @@ function energyRow(f, st) {
     ${tile('fuel', '#FF9500')}
     <span class="item-main">
       <b>${U.esc(f.station || 'Abastecimento')}</b>
-      <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ''}</small>
+      <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ''}${f.missed ? ' · anterior em falta' : ''}</small>
       <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L${/aditivad/i.test(f.fuelType || '') ? ' · aditivado' : ''}</small>
     </span>
     <span class="item-side">
@@ -735,6 +841,7 @@ function render() {
   }
 
   ui.rendered = 'app';
+  chartSpecs.clear();
   const c = car();
   if (S.activeCarId !== c.id) S.activeCarId = c.id;
   $('#title').textContent = ui.tab === 'car' ? carName(c) : TABS[ui.tab].title;
@@ -750,6 +857,7 @@ function render() {
   else if (ui.tab === 'rem') main.innerHTML = viewRem();
   else main.innerHTML = viewProfile();
   renderTabbar();
+  hydrateCharts();
 }
 
 // ------------------------------------------------------------------
