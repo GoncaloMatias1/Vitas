@@ -136,3 +136,35 @@ end;
 $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- 6. Perfis privados ---------------------------------------------------
+-- Só vês o teu perfil e os de quem tem pedido ou amizade contigo.
+-- Para adicionar alguém procura-se pelo nome de utilizador exato.
+drop policy if exists "ver perfis" on public.profiles;
+create policy "ver perfis de quem conheço" on public.profiles for select to authenticated
+  using (
+    (select auth.uid()) = id
+    or exists (
+      select 1 from public.friendships f
+      where (f.requester = (select auth.uid()) and f.addressee = profiles.id)
+         or (f.addressee = (select auth.uid()) and f.requester = profiles.id)
+    )
+  );
+
+create or replace function public.find_profile(uname text)
+returns table (id uuid, username text, display_name text)
+language sql stable security definer set search_path = ''
+as $$
+  select p.id, p.username, p.display_name
+  from public.profiles p
+  where p.username = lower(trim(uname))
+  limit 1
+$$;
+revoke all on function public.find_profile(text) from public, anon;
+grant execute on function public.find_profile(text) to authenticated;
+
+-- 7. Privilégios mínimos -------------------------------------------------
+-- Os papéis da API só têm o que precisam (sem TRUNCATE, que ignora o RLS).
+revoke truncate, trigger, references on public.user_data, public.profiles, public.friendships, public.shared_cars from anon, authenticated;
+revoke all on public.user_data, public.profiles, public.friendships, public.shared_cars from anon;
+alter default privileges in schema public revoke truncate, trigger, references on tables from anon, authenticated;

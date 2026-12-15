@@ -33,10 +33,12 @@ export async function saveProfile(uid, username, displayName) {
   }
 }
 
+// Procura só pelo nome de utilizador exato (não dá para listar toda a gente)
+// Procura só pelo nome de utilizador exato (não dá para listar toda a gente)
 export async function findUser(username) {
-  const { data, error } = await sb().from('profiles').select('id, username, display_name').eq('username', username).maybeSingle();
+  const { data, error } = await sb().rpc('find_profile', { uname: username });
   if (error) throw error;
-  return data;
+  return (data && data[0]) || null;
 }
 
 export async function sendRequest(uid, otherId) {

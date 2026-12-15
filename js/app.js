@@ -4,6 +4,14 @@ import * as social from './social.js';
 import { icon } from './icons.js';
 import * as U from './utils.js';
 
+// Proteção contra "clickjacking": a app recusa-se a funcionar dentro de um
+// frame de outro site (onde alguém podia esconder a app e enganar os toques).
+if (window.top !== window.self) {
+  document.documentElement.innerHTML = '';
+  try { window.top.location.replace(window.self.location.href); } catch { /* bloqueado pelo site de fora */ }
+  throw new Error('A Vitas não pode abrir dentro de outro site.');
+}
+
 // ------------------------------------------------------------------
 // Estado
 // ------------------------------------------------------------------
@@ -310,7 +318,7 @@ function authFields(login) {
     </div>` +
     group(
       row('Email', `<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="nome@email.com">`) +
-      row('Password', `<input type="password" name="password" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="${login ? 'A tua password' : 'Mínimo 6 caracteres'}">`)
+      row('Password', `<input type="password" name="password" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="${login ? 'A tua password' : 'Mínimo 8 caracteres'}">`)
     );
 }
 
@@ -789,7 +797,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.6.2</p>`;
+  <p class="foot">Vitas 1.6.3</p>`;
   return split(a, b);
 }
 
@@ -1551,7 +1559,8 @@ async function doAuth(form, login, done) {
   const email = form.elements.email.value.trim();
   const pw = form.elements.password.value || '';
   if (!validEmail(email)) return invalid(form, 'email', 'Email inválido');
-  if (pw.length < 6) return invalid(form, 'password', 'A password precisa de pelo menos 6 caracteres');
+  // Contas novas: mínimo 8. Para entrar aceita as antigas (o Supabase permitia 6).
+  if (pw.length < (login ? 6 : 8)) return invalid(form, 'password', login ? 'Password inválida' : 'A password precisa de pelo menos 8 caracteres');
   setBusy(form, true);
   try {
     if (login) {
@@ -1620,9 +1629,9 @@ function authSheet(mode = 'login') {
 function newPasswordSheet() {
   openSheet({
     title: 'Nova password',
-    body: group(row('Nova password', `<input type="password" name="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres">`)),
+    body: group(row('Nova password', `<input type="password" name="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres">`)),
     onSubmit: (d, form) => {
-      if ((d.password || '').length < 6) return invalid(form, 'password', 'A password precisa de pelo menos 6 caracteres');
+      if ((d.password || '').length < 8) return invalid(form, 'password', 'A password precisa de pelo menos 8 caracteres');
       setBusy(form, true);
       sync.updatePassword(d.password)
         .then(() => { closeSheet(); toast('Password alterada'); })

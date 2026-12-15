@@ -46,7 +46,7 @@ export function authError(e) {
   if (m.includes('invalid login')) return 'Email ou password errados';
   if (m.includes('not confirmed')) return 'Confirma primeiro o teu email (vê a caixa de entrada)';
   if (m.includes('already registered') || m.includes('already been registered')) return 'Já existe uma conta com este email';
-  if (m.includes('password should') || m.includes('weak')) return 'Password demasiado fraca (mínimo 6 caracteres)';
+  if (m.includes('password should') || m.includes('weak')) return 'Password demasiado fraca (usa pelo menos 8 caracteres, com letras e números)';
   if (m.includes('rate limit') || m.includes('too many')) return 'Demasiadas tentativas. Espera um pouco e tenta de novo';
   if (m.includes('valid email') || m.includes('invalid email')) return 'Email inválido';
   if (m.includes('failed to fetch') || m.includes('network')) return 'Sem ligação à internet';
