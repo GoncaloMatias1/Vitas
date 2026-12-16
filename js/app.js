@@ -145,9 +145,16 @@ function commit() {
 // Componentes
 // ------------------------------------------------------------------
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
-// Matrícula portuguesa. Entre 1998 e março de 2020, as chapas tinham à direita
-// uma faixa amarela com o ano (em cima) e o mês da 1.ª matrícula. As da série
-// nova (AA 00 AA, desde 2020) não têm faixa nem traços.
+// Matrícula portuguesa. As chapas dos formatos 00-00-AA e 00-AA-00 têm à
+// direita uma faixa amarela com o ano (em cima) e o mês da 1.ª matrícula.
+// As da série nova (AA 00 AA, desde 2020) não têm faixa nem traços.
+// A matrícula é do período com faixa amarela, mas falta a data para a preencher?
+function plateNeedsDate(c) {
+  if (!c?.plate || c.firstReg) return false;
+  const raw = String(c.plate).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return /^[0-9]{4}[A-Z]{2}$/.test(raw) || /^[0-9]{2}[A-Z]{2}[0-9]{2}$/.test(raw);
+}
+
 function plate(p, firstReg) {
   if (!p) return '';
   const raw = String(p).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -155,10 +162,11 @@ function plate(p, firstReg) {
   const bandFormat = /^[0-9]{4}[A-Z]{2}$/.test(raw) || /^[0-9]{2}[A-Z]{2}[0-9]{2}$/.test(raw);
   const txt = raw.length === 6 ? raw.match(/.{2}/g).join(isNew ? ' ' : '-') : String(p);
   let band = '';
+  // Inclui carros de antes de 1998: as chapas feitas a partir daí (novas ou
+  // substituídas) também levam a faixa com a data da 1.ª matrícula.
   if (bandFormat && firstReg) {
     const d = U.fromISO(firstReg);
-    if (d >= new Date(1998, 0, 1) && d < new Date(2020, 2, 2))
-      band = `<i class="plate-date"><b>${String(d.getFullYear()).slice(2)}</b><b>${String(d.getMonth() + 1).padStart(2, '0')}</b></i>`;
+    band = `<i class="plate-date"><b>${String(d.getFullYear()).slice(2)}</b><b>${String(d.getMonth() + 1).padStart(2, '0')}</b></i>`;
   }
   return `<span class="plate${isNew ? ' new' : ''}"><b>P</b><span>${U.esc(txt)}</span>${band}</span>`;
 }
@@ -238,6 +246,7 @@ window.addEventListener('resize', () => hydrateCharts());
 // Cada parte com valor tem sempre altura mínima, para nunca desaparecer ao
 // lado de um valor muito maior. Com várias partes, cada valor aparece por cima
 // da barra, na cor da sua parte (ex.: manutenção a azul e combustível a vermelho).
+let barSeq = 0;
 function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
   const multi = data.some((d) => d.parts.filter((p) => p.v > 0).length > 1);
   const H = multi ? 186 : 160, bottom = 22, top = multi ? 42 : 20, MIN = 7;
@@ -260,14 +269,18 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
       const big = hs.reduce((a, b) => (b > MIN ? a + b - MIN : a), 0) || 1;
       hs = hs.map((v) => (v > MIN ? v - extra * ((v - MIN) / big) : v));
     }
+    // A barra inteira (todas as partes juntas) tem os mesmos cantos arredondados
+    const total = hs.reduce((a, b) => a + b, 0);
+    const clip = `bar${++barSeq}`;
     let y = H - bottom;
-    parts.forEach((p, k) => {
-      const ph = hs[k];
-      y -= ph;
-      const last = k === parts.length - 1;
-      out += `<rect x="${x}" y="${y}" width="${w}" height="${ph}" rx="${last ? Math.min(6, w / 2) : 0}" fill="${p.color}"/>`;
-      if (!last) out += `<rect x="${x}" y="${y}" width="${w}" height="${Math.min(ph, 6)}" fill="${p.color}"/>`;
-    });
+    if (parts.length) {
+      out += `<clipPath id="${clip}"><rect x="${x}" y="${y - total}" width="${w}" height="${total}" rx="${Math.min(6, w / 2)}"/></clipPath><g clip-path="url(#${clip})">`;
+      parts.forEach((p, k) => {
+        y -= hs[k];
+        out += `<rect x="${x}" y="${y}" width="${w}" height="${hs[k] + 0.5}" fill="${p.color}"/>`;
+      });
+      out += '</g>';
+    }
     if (parts.length > 1) {
       [...parts].reverse().forEach((p, k) => {
         out += `<text x="${x + w / 2}" y="${y - 6 - k * 11}" class="cv" style="fill:${p.color}">${fmt(p.v)}</text>`;
@@ -479,6 +492,7 @@ function viewCar(c) {
         <h2>${U.esc(carName(c))}</h2>
         <small>${U.esc([c.brand, c.model, c.version].filter(Boolean).join(' ') || '—')}${c.year ? ' · ' + U.esc(c.year) : ''}</small>
         ${plate(c.plate, c.firstReg)}
+        ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe a data da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
       </div>
     </div>
     <div class="grid">
@@ -856,7 +870,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 2.0</p>`;
+  <p class="foot">Vitas 2.0.2</p>`;
   return split(a, b);
 }
 
@@ -1137,10 +1151,10 @@ function carForm(existing) {
         row('Matrícula', text('plate', c.plate, 'Opcional', 'autocapitalize="characters"')) +
         row('Ano', intIn('year', c.year, 'Opcional')) +
         row('Cor', text('color', c.color, 'Opcional')) +
-        row('1.ª matrícula', date('firstReg', c.firstReg)) +
+        row('Data da 1.ª matrícula', date('firstReg', c.firstReg)) +
         row('Categoria', select('category', CATEGORIES, c.category || 'passageiros')) +
         row('Quilómetros atuais', intIn('initialKm', existing ? currentKm(c) || '' : '', 'Opcional')),
-        'Os quilómetros atualizam-se sozinhos sempre que registas um abastecimento, carregamento ou manutenção. A data da 1.ª matrícula e a categoria servem para calcular a inspeção e o mês do IUC.', 'Identificação'
+        'Os quilómetros atualizam-se sozinhos sempre que registas um abastecimento, carregamento ou manutenção. A data da 1.ª matrícula (dia, mês e ano, está no DUA) serve para calcular a inspeção e o mês do IUC, e para mostrar o ano e o mês na faixa amarela da matrícula.', 'Identificação'
       ) +
       group(
         row('Energia', select('fuel', objFrom(CAR_ENERGY), c.fuel || 'Gasóleo')) +
