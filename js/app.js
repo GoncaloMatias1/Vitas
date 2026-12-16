@@ -1,7 +1,7 @@
 import { load, save, uid, normalize, requestPersist, empty } from './store.js';
 import { createSync, authError, sb } from './sync.js';
 import * as social from './social.js';
-import { icon } from './icons.js';
+import { icon, tabIcon } from './icons.js';
 import * as U from './utils.js';
 
 // Proteção contra "clickjacking": a app recusa-se a funcionar dentro de um
@@ -145,7 +145,23 @@ function commit() {
 // Componentes
 // ------------------------------------------------------------------
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
-const plate = (p) => (p ? `<span class="plate"><b>P</b><span>${U.esc(p)}</span></span>` : '');
+// Matrícula portuguesa. Entre 1998 e março de 2020, as chapas tinham à direita
+// uma faixa amarela com o ano (em cima) e o mês da 1.ª matrícula. As da série
+// nova (AA 00 AA, desde 2020) não têm faixa nem traços.
+function plate(p, firstReg) {
+  if (!p) return '';
+  const raw = String(p).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const isNew = /^[A-Z]{2}[0-9]{2}[A-Z]{2}$/.test(raw);
+  const bandFormat = /^[0-9]{4}[A-Z]{2}$/.test(raw) || /^[0-9]{2}[A-Z]{2}[0-9]{2}$/.test(raw);
+  const txt = raw.length === 6 ? raw.match(/.{2}/g).join(isNew ? ' ' : '-') : String(p);
+  let band = '';
+  if (bandFormat && firstReg) {
+    const d = U.fromISO(firstReg);
+    if (d >= new Date(1998, 0, 1) && d < new Date(2020, 2, 2))
+      band = `<i class="plate-date"><b>${String(d.getFullYear()).slice(2)}</b><b>${String(d.getMonth() + 1).padStart(2, '0')}</b></i>`;
+  }
+  return `<span class="plate${isNew ? ' new' : ''}"><b>P</b><span>${U.esc(txt)}</span>${band}</span>`;
+}
 // Duas colunas lado a lado em ecrãs largos (iPad na horizontal); uma por baixo da outra no telemóvel.
 // Só aceita fotos guardadas pela própria app (imagem em base64). Assim, dados
 // vindos de outra pessoa (amigos) nunca conseguem injetar código na página.
@@ -219,27 +235,46 @@ function hydrateCharts() {
 window.addEventListener('resize', () => hydrateCharts());
 
 // Barras (uma por mês ou por atesto). data: [{label, parts:[{v,color}]}]
+// Cada parte com valor tem sempre altura mínima, para nunca desaparecer ao
+// lado de um valor muito maior. Com várias partes, cada valor aparece por cima
+// da barra, na cor da sua parte (ex.: manutenção a azul e combustível a vermelho).
 function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
-  const H = 160, bottom = 22, top = 20;
+  const multi = data.some((d) => d.parts.filter((p) => p.v > 0).length > 1);
+  const H = multi ? 186 : 160, bottom = 22, top = multi ? 42 : 20, MIN = 7;
   const n = data.length || 1;
   const totals = data.map((d) => d.parts.reduce((a, p) => a + p.v, 0));
-  const max = Math.max(...totals, avg || 0) * 1.1 || 1;
+  const max = Math.max(...totals, avg || 0) * 1.08 || 1;
   const bw = W / n;
-  const h = (v) => (v / max) * (H - bottom - top);
+  const room = H - bottom - top;
+  const h = (v) => (v / max) * room;
   let out = '';
   data.forEach((d, i) => {
     const w = Math.min(bw * 0.6, 30);
     const x = i * bw + (bw - w) / 2;
+    const parts = d.parts.filter((p) => p.v > 0);
+    // alturas com mínimo, encolhendo as maiores se for preciso para caber
+    let hs = parts.map((p) => Math.max(h(p.v), MIN));
+    const sumH = hs.reduce((a, b) => a + b, 0);
+    if (sumH > room) {
+      const extra = sumH - room;
+      const big = hs.reduce((a, b) => (b > MIN ? a + b - MIN : a), 0) || 1;
+      hs = hs.map((v) => (v > MIN ? v - extra * ((v - MIN) / big) : v));
+    }
     let y = H - bottom;
-    d.parts.forEach((p, k) => {
-      const ph = h(p.v);
-      if (ph <= 0) return;
+    parts.forEach((p, k) => {
+      const ph = hs[k];
       y -= ph;
-      const last = k === d.parts.length - 1 || d.parts.slice(k + 1).every((q) => q.v <= 0);
+      const last = k === parts.length - 1;
       out += `<rect x="${x}" y="${y}" width="${w}" height="${ph}" rx="${last ? Math.min(6, w / 2) : 0}" fill="${p.color}"/>`;
       if (!last) out += `<rect x="${x}" y="${y}" width="${w}" height="${Math.min(ph, 6)}" fill="${p.color}"/>`;
     });
-    if (totals[i] > 0) out += `<text x="${x + w / 2}" y="${y - 6}" class="cv">${fmt(totals[i])}</text>`;
+    if (parts.length > 1) {
+      [...parts].reverse().forEach((p, k) => {
+        out += `<text x="${x + w / 2}" y="${y - 6 - k * 11}" class="cv" style="fill:${p.color}">${fmt(p.v)}</text>`;
+      });
+    } else if (totals[i] > 0) {
+      out += `<text x="${x + w / 2}" y="${y - 6}" class="cv">${fmt(totals[i])}</text>`;
+    }
     out += `<text x="${x + w / 2}" y="${H - 6}" class="cl">${U.esc(d.label)}</text>`;
   });
   if (avg) {
@@ -251,7 +286,7 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
 
 // Linhas (evolução do preço). points: [{label, key, v}] por ordem de data
 const LINE_COLORS = ['var(--accent)', '#FF9500', '#5856D6', '#0A84FF', '#AF52DE', '#34C759', '#8E8E93'];
-function linesSvg(points, keys, W, { dec = 3 } = {}) {
+function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
   const H = 170, bottom = 22, top = 22;
   const n = points.length || 1;
   const step = W / n;
@@ -264,7 +299,7 @@ function linesSvg(points, keys, W, { dec = 3 } = {}) {
   const y = (v) => top + (1 - (v - lo) / (hi - lo)) * (H - top - bottom);
   let out = '';
   keys.forEach((k, ki) => {
-    const color = LINE_COLORS[ki % LINE_COLORS.length];
+    const color = colorOf ? colorOf(k) : LINE_COLORS[ki % LINE_COLORS.length];
     const idx = points.map((p, i) => (p.key === k ? i : -1)).filter((i) => i >= 0);
     if (idx.length > 1) out += `<polyline points="${idx.map((i) => `${x(i)},${y(points[i].v)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
     idx.forEach((i) => {
@@ -435,7 +470,7 @@ function viewCar(c) {
         <span class="item-side"><b>${U.eur(lastMaint.cost)}</b></span></button>` : ''}
     </div>` : '';
 
-  const a = `${installBanner()}${backupBanner()}
+  const a = `${recapBanner()}${installBanner()}${backupBanner()}
     <div class="card car-hero">
       <button class="car-hero-pic" data-action="car-photo" data-id="${c.id}" aria-label="Mudar foto do carro">
         ${carImg(c, 'car-hero-img')}<span class="cam">${icon('camera')}</span>
@@ -443,7 +478,7 @@ function viewCar(c) {
       <div class="car-hero-main">
         <h2>${U.esc(carName(c))}</h2>
         <small>${U.esc([c.brand, c.model, c.version].filter(Boolean).join(' ') || '—')}${c.year ? ' · ' + U.esc(c.year) : ''}</small>
-        ${plate(c.plate)}
+        ${plate(c.plate, c.firstReg)}
       </div>
     </div>
     <div class="grid">
@@ -571,22 +606,45 @@ function viewFuel(c) {
   return split(a, rows);
 }
 
-// Evolução do preço por litro (ou por kWh), uma linha por tipo
+// Evolução do preço por litro (ou por kWh)
+// Cada tipo (ex.: Gasóleo e Gasóleo aditivado) tem a sua linha, porque são
+// produtos diferentes. Os botões por cima deixam ver um tipo de cada vez,
+// e por baixo mostra-se quanto mais custa, em média, o aditivado.
 function priceCard(list, elec) {
   const pts = [...list].filter((f) => f.pricePerL > 0).sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km);
   if (pts.length < 2) return '';
   const keyOf = (f) => (elec ? CHARGE_TYPES[f.chargeType] || 'Outro' : f.fuelType || 'Combustível');
   const keys = [...new Set(pts.map(keyOf))];
-  const points = pts.map((f) => ({
+  const colorOf = (k) => LINE_COLORS[keys.indexOf(k) % LINE_COLORS.length];
+  const fKey = elec ? 'priceElec' : 'priceFuel';
+  const sel = keys.includes(ui[fKey]) ? ui[fKey] : 'all';
+  const shown = sel === 'all' ? pts : pts.filter((f) => keyOf(f) === sel);
+  const points = shown.map((f) => ({
     label: `${U.fromISO(f.date).getDate()}/${U.fromISO(f.date).getMonth() + 1}`,
     key: keyOf(f),
     v: +f.pricePerL
   }));
-  const legend = keys.length > 1
-    ? `<span class="legend">${keys.map((k, i) => `<i style="background:${LINE_COLORS[i % LINE_COLORS.length]}"></i>${U.esc(k)}`).join(' ')}</span>`
-    : `<span>€/${elec ? 'kWh' : 'L'}</span>`;
-  return `<div class="card chart-card"><h4>Preço ${elec ? 'da eletricidade' : 'do combustível'} ${legend}</h4>
-    ${chartSlot((W) => linesSvg(points, keys, W), points.length, 54)}</div>`;
+  const chips = keys.length > 1 ? `<div class="chips">
+      <button type="button" class="chip-btn ${sel === 'all' ? 'on' : ''}" data-action="price-key" data-mode="${fKey}" data-key="all">Todos</button>
+      ${keys.map((k) => `<button type="button" class="chip-btn ${sel === k ? 'on' : ''}" data-action="price-key" data-mode="${fKey}" data-key="${U.esc(k)}"><i style="background:${colorOf(k)}"></i>${U.esc(k)}</button>`).join('')}
+    </div>` : '';
+
+  // Diferença média entre a versão aditivada e a normal do mesmo combustível
+  let note = '';
+  if (!elec) {
+    const avgOf = (k) => { const a = pts.filter((f) => keyOf(f) === k); return a.length ? a.reduce((s2, f) => s2 + +f.pricePerL, 0) / a.length : null; };
+    const pairs = keys.filter((k) => /aditivad/i.test(k)).map((k) => [k, k.replace(/ aditivad[oa]/i, '')]).filter(([, base]) => keys.includes(base));
+    note = pairs.map(([k, base]) => {
+      const a = avgOf(k), b = avgOf(base);
+      const diff = a - b;
+      return `<p class="chart-note"><i style="background:${colorOf(k)}"></i>${U.esc(k)}: <b>${diff >= 0 ? '+' : '−'}${U.num(Math.abs(diff), 3)} €/L</b> em média face ao ${U.esc(base.toLowerCase())} (${diff >= 0 ? '+' : '−'}${U.num(Math.abs(diff / b) * 100, 0)}%)</p>`;
+    }).join('');
+  }
+  const unit = `<span>€/${elec ? 'kWh' : 'L'}</span>`;
+  return `<div class="card chart-card"><h4>Preço ${elec ? 'da eletricidade' : 'do combustível'} ${unit}</h4>
+    ${chips}
+    ${points.length ? chartSlot((W) => linesSvg(points, sel === 'all' ? keys : [sel], W, { colorOf }), points.length, 54) : ''}
+    ${note}</div>`;
 }
 
 // Linha da lista de consumos (abastecimento ou carregamento)
@@ -793,11 +851,12 @@ function viewProfile() {
 
   <h4 class="section">Mais</h4>
   <div class="card list">
+    ${recapYear() ? `<button class="item" data-action="recap">${tile('calendar', '#FF2D55')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 1.6.3</p>`;
+  <p class="foot">Vitas 2.0</p>`;
   return split(a, b);
 }
 
@@ -821,7 +880,7 @@ function renderTabbar() {
     bar.innerHTML = `<span class="tab-ind" aria-hidden="true"></span>` +
       Object.entries(TABS).map(([k, t]) => `
         <button class="tab" data-action="goto" data-tab="${k}">
-          ${icon(t.icon)}<span>${t.label}</span>${k === 'rem' || k === 'profile' ? '<i class="badge" hidden></i>' : ''}
+          ${tabIcon(k)}<span>${t.label}</span>${k === 'rem' || k === 'profile' ? '<i class="badge" hidden></i>' : ''}
         </button>`).join('');
     bar.classList.add('no-anim');
     tabbarBuilt = true;
@@ -896,8 +955,10 @@ function render() {
 let sheetSubmit = null;
 let sheetDelete = null;
 
+let sheetSeq = 0; // muda sempre que o conteúdo da folha muda (para não sobrepor ecrãs)
 function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete = null, onMount = null, back = false, still = false }) {
   const sheet = $('#sheet');
+  sheetSeq++;
   // Se a folha já está aberta, o conteúdo novo entra a deslizar (como navegar entre ecrãs)
   const swapping = sheet.classList.contains('open');
   sheetSubmit = onSubmit;
@@ -1514,7 +1575,7 @@ function carPicker() {
     title: 'Escolher carro',
     body: `<div class="group">${S.cars.map((c) => `
       <button type="button" class="row pick" data-pick="${c.id}">
-        <span><b>${U.esc(carName(c))}</b> ${plate(c.plate)}</span>
+        <span><b>${U.esc(carName(c))}</b> ${plate(c.plate, c.firstReg)}</span>
         ${c.id === car()?.id ? icon('check', 'accent') : ''}
       </button>`).join('')}</div>
       <button type="button" class="btn plain wide" data-goto-profile>${icon('car')}Gerir carros</button>`,
@@ -1820,6 +1881,11 @@ function shareSheet(c, back) {
   });
 }
 
+// Os dados dos amigos ficam em memória: ao navegar, o ecrã aparece logo
+// (com animação) e é atualizado em silêncio quando chegam os dados novos.
+let friendsCache = null;
+const friendCarsCache = new Map();
+
 async function friendsSheet(back = false, refresh = false) {
   if (!loggedIn()) {
     toast('Cria conta ou entra para adicionares amigos');
@@ -1827,27 +1893,38 @@ async function friendsSheet(back = false, refresh = false) {
     return;
   }
   const uid = sync.state.user.id;
-  if (!refresh && (!$('#sheet').classList.contains('open') || !back)) openSheet({ title: 'Amigos', body: loadingBody(), back });
+  if (friendsCache?.uid !== uid) friendsCache = null;
+  let seq;
+  if (friendsCache && !refresh) { renderFriends(friendsCache, { back }); seq = sheetSeq; }
+  else if (!refresh) { openSheet({ title: 'Amigos', body: loadingBody(), back }); seq = sheetSeq; }
+  else seq = sheetSeq;
   let me, list;
   try {
     [me, list] = await Promise.all([social.myProfile(uid), social.listFriendships(uid)]);
   } catch (err) {
-    openSheet({ title: 'Amigos', body: `<div class="card note">${icon('info', 'muted')}<p>${U.esc(authError(err))}</p></div>` });
+    if (seq !== sheetSeq) return;
+    if (!friendsCache) openSheet({ title: 'Amigos', body: `<div class="card note">${icon('info', 'muted')}<p>${U.esc(authError(err))}</p></div>`, still: true });
     return;
   }
+  if (seq !== sheetSeq) return; // o utilizador já foi para outro ecrã
   if (!me) return usernameSheet(null, true);
+  const fresh = { uid, me, list };
+  const same = friendsCache && JSON.stringify(friendsCache.list) === JSON.stringify(list) && JSON.stringify(friendsCache.me) === JSON.stringify(me);
+  friendsCache = fresh;
+  if (!same || refresh) renderFriends(fresh, { still: true });
+}
 
+function renderFriends({ uid, me, list }, { back = false, still = false } = {}) {
   const incoming = list.filter((f) => f.status === 'pending' && f.incoming);
   const outgoing = list.filter((f) => f.status === 'pending' && !f.incoming);
   const friends = list.filter((f) => f.status === 'accepted')
     .sort((a, b) => (a.other.display_name || a.other.username).localeCompare(b.other.display_name || b.other.username));
-  ui.pendingFriends = incoming.length;
-  render();
+  if (ui.pendingFriends !== incoming.length) { ui.pendingFriends = incoming.length; render(); }
 
   openSheet({
     title: 'Amigos',
     back,
-    still: refresh,
+    still,
     body: `
       <div class="card list me-card">
         <button type="button" class="item" data-edit-profile>${avatar(me)}
@@ -1901,7 +1978,7 @@ async function friendsSheet(back = false, refresh = false) {
         try {
           if (acc) { await social.accept(acc); toast('Pedido aceite'); friendsSheet(false, true); }
           if (dec) { await social.remove(dec); friendsSheet(false, true); }
-          if (fr) friendCarsSheet(friends.find((f) => f.id === fr));
+          if (fr) friendCarsSheet(friends.find((x) => x.id === fr));
         } catch (err) { toast(authError(err)); }
       });
     }
@@ -1933,10 +2010,20 @@ function usernameSheet(me, first = false) {
 
 async function friendCarsSheet(f) {
   const p = f.other;
-  openSheet({ title: U.esc(p.display_name || '@' + p.username), body: loadingBody() });
+  const cached = friendCarsCache.get(p.id);
+  if (cached) renderFriendCars(f, cached);
+  else openSheet({ title: U.esc(p.display_name || '@' + p.username), body: loadingBody() });
+  const seq = sheetSeq;
   let cars;
   try { cars = await social.friendCars(p.id); }
-  catch (err) { toast(authError(err)); return friendsSheet(); }
+  catch (err) { if (seq === sheetSeq && !cached) { toast(authError(err)); friendsSheet(true); } return; }
+  if (seq !== sheetSeq) return;
+  friendCarsCache.set(p.id, cars);
+  if (!cached || JSON.stringify(cached) !== JSON.stringify(cars)) renderFriendCars(f, cars, true);
+}
+
+function renderFriendCars(f, cars, still = false) {
+  const p = f.other;
   const kv = (label, value) => (value == null || value === '' ? '' : `<div class="kv"><span>${label}</span><b>${value}</b></div>`);
   const carCard = ({ data }) => {
     const d = data && typeof data === 'object' ? data : {};
@@ -1964,6 +2051,7 @@ async function friendCarsSheet(f) {
   };
   openSheet({
     title: U.esc(p.display_name || '@' + p.username),
+    still,
     body: `<button type="button" class="btn ghost small back" data-back>${icon('chevronRight', 'sm flip')}Amigos</button>
       ${cars.length ? `<div class="stack">${cars.map(carCard).join('')}</div>`
         : `<div class="card empty"><div class="empty-ico">${icon('car')}</div><h3>Nada partilhado</h3><p>${U.esc(p.display_name || '@' + p.username)} ainda não partilhou nenhum carro contigo.</p></div>`}
@@ -1972,10 +2060,144 @@ async function friendCarsSheet(f) {
       if (e.target.closest('[data-back]')) friendsSheet(true);
       if (e.target.closest('[data-unfriend]')) {
         if (!confirm(`Remover ${p.display_name || '@' + p.username} dos amigos? Deixam de ver os carros um do outro.`)) return;
-        try { await social.remove(f.id); toast('Amigo removido'); friendsSheet(); }
+        try { await social.remove(f.id); toast('Amigo removido'); friendsSheet(true, false); }
         catch (err) { toast(authError(err)); }
       }
     })
+  });
+}
+
+// ------------------------------------------------------------------
+// Recap do ano (aparece de 1 de dezembro a 31 de janeiro)
+// ------------------------------------------------------------------
+// Dezembro mostra o ano que está a acabar; janeiro ainda mostra o anterior,
+// para quem não abriu a app em dezembro não o perder.
+function recapYear(d = new Date()) {
+  if (d.getMonth() === 11) return d.getFullYear();
+  if (d.getMonth() === 0) return d.getFullYear() - 1;
+  return null;
+}
+
+function recapData(year) {
+  const y = String(year);
+  const inY = (x) => x.date && x.date.startsWith(y);
+  const fuel = S.fuel.filter((f) => inY(f) && carById(f.carId));
+  const maint = S.maint.filter((m) => inY(m) && carById(m.carId));
+  const liquid = fuel.filter((f) => f.kind !== 'elec');
+  const elec = fuel.filter((f) => f.kind === 'elec');
+  if (!fuel.length && !maint.length) return null;
+
+  // Km feitos no ano, por carro: do último registo antes do ano (ou do primeiro do ano) ao último do ano
+  const perCar = S.cars.map((c) => {
+    const recs = [...fuelOf(c.id), ...maintOf(c.id)].filter((x) => +x.km);
+    const yr = recs.filter(inY).map((x) => +x.km);
+    const before = recs.filter((x) => x.date < `${y}-01-01`).map((x) => +x.km);
+    const km = yr.length ? Math.max(...yr) - (before.length ? Math.max(...before) : Math.min(...yr)) : 0;
+    const st = U.fuelStats(liquidOf(c.id).filter(inY));
+    const stE = U.elecStats(elecOf(c.id).filter(inY), c.battery);
+    const spent = sum(fuelOf(c.id).filter(inY), 'total') + sum(maintOf(c.id).filter(inY), 'cost');
+    return { c, km: Math.max(0, km), avg: st.avg, est: st.estimated, avgE: stE.avg, spent };
+  }).filter((x) => x.spent > 0 || x.km > 0);
+
+  const priced = liquid.filter((f) => f.pricePerL > 0);
+  const cheapest = priced.reduce((a, f) => (!a || f.pricePerL < a.pricePerL ? f : a), null);
+  const priciest = priced.reduce((a, f) => (!a || f.pricePerL > a.pricePerL ? f : a), null);
+  const stations = {};
+  fuel.forEach((f) => { if (f.station) stations[f.station] = (stations[f.station] || 0) + 1; });
+  const fav = Object.entries(stations).sort((a, b) => b[1] - a[1])[0] || null;
+  const months = {};
+  fuel.forEach((f) => { const k = f.date.slice(5, 7); months[k] = (months[k] || 0) + (+f.total || 0); });
+  maint.forEach((m) => { const k = m.date.slice(5, 7); months[k] = (months[k] || 0) + (+m.cost || 0); });
+  const topMonth = Object.entries(months).sort((a, b) => b[1] - a[1])[0] || null;
+  const biggest = maint.reduce((a, m) => (!a || +m.cost > +a.cost ? m : a), null);
+
+  const fuelSpent = sum(liquid, 'total');
+  const elecSpent = sum(elec, 'total');
+  const maintSpent = sum(maint, 'cost');
+  const total = fuelSpent + elecSpent + maintSpent;
+  const km = perCar.reduce((a, x) => a + x.km, 0);
+  return {
+    year, total, fuelSpent, elecSpent, maintSpent, km,
+    liters: sum(liquid, 'liters'), kwh: sum(elec, 'liters'),
+    fills: liquid.length, charges: elec.length, maintCount: maint.length,
+    cheapest, priciest, fav, topMonth, biggest, perCar,
+    perKm: km > 0 ? total / km : null
+  };
+}
+
+function recapBanner() {
+  const y = recapYear();
+  if (!y || S.settings.recapHidden === y || !recapData(y)) return '';
+  return `<div class="card recap-banner">
+    <button class="recap-open" data-action="recap">
+      <span class="recap-badge">${y}</span>
+      <span><b>O teu ${y} na Vitas</b><small>Quilómetros, gastos e curiosidades do teu ano.</small></span>
+      ${icon('chevronRight', 'sm')}
+    </button>
+    <button class="recap-x" data-action="recap-hide" aria-label="Esconder">×</button>
+  </div>`;
+}
+
+const MESES_NOME = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+function recapSheet(year = recapYear() || new Date().getFullYear()) {
+  const r = recapData(year);
+  if (!r) { toast(`Ainda não tens registos de ${year}`); return; }
+  const slide = (cls, inner) => `<section class="recap-card ${cls}">${inner}</section>`;
+  const big = (v, unit = '') => `<div class="recap-big">${v}${unit ? `<span>${unit}</span>` : ''}</div>`;
+  const slides = [
+    slide('g1', `<small>O teu ano</small><h3>${year} na Vitas</h3>
+      ${big(U.eur(r.total))}<p>gastos no total com ${S.cars.length > 1 ? 'os teus carros' : 'o teu carro'}.</p>
+      <p class="recap-hint">Desliza para o lado →</p>`),
+    r.km ? slide('g2', `<small>Estrada feita</small>${big(U.num(r.km, 0), 'km')}
+      <p>${r.km >= 40075 ? 'Mais do que uma volta à Terra!' : `Dava para ir e voltar de Lisboa a Paris ${U.num(r.km / 3480, 1)} vezes.`}</p>
+      ${r.perKm ? `<p>Cada km custou-te <b>${U.num(r.perKm, 2)} €</b>.</p>` : ''}`) : '',
+    r.fills ? slide('g3', `<small>Combustível</small>${big(U.num(r.liters, 0), 'litros')}
+      <p><b>${U.eur(r.fuelSpent)}</b> em ${r.fills} abastecimento${r.fills === 1 ? '' : 's'}.</p>
+      ${r.cheapest && r.priciest && r.cheapest !== r.priciest ? `<p>O mais barato: <b>${U.num(r.cheapest.pricePerL, 3)} €/L</b> (${U.dateShort(r.cheapest.date)}).<br>O mais caro: <b>${U.num(r.priciest.pricePerL, 3)} €/L</b> (${U.dateShort(r.priciest.date)}).</p>` : ''}`) : '',
+    r.charges ? slide('g4', `<small>Eletricidade</small>${big(U.num(r.kwh, 0), 'kWh')}
+      <p><b>${U.eur(r.elecSpent)}</b> em ${r.charges} carregamento${r.charges === 1 ? '' : 's'}.</p>`) : '',
+    r.perCar.some((x) => x.avg != null || x.avgE != null) ? slide('g5', `<small>Consumo médio</small>
+      ${r.perCar.filter((x) => x.avg != null || x.avgE != null).map((x) => `<div class="recap-row"><b>${U.esc(carName(x.c))}</b>
+        <span>${[x.avg != null ? `${x.est ? '≈ ' : ''}${U.num(x.avg, 1)} L/100` : '', x.avgE != null ? `${U.num(x.avgE, 1)} kWh/100` : ''].filter(Boolean).join(' · ')}</span></div>`).join('')}`) : '',
+    r.maintCount ? slide('g6', `<small>Manutenção</small>${big(U.eur(r.maintSpent))}
+      <p>em ${r.maintCount} intervenç${r.maintCount === 1 ? 'ão' : 'ões'}.</p>
+      ${r.biggest ? `<p>A maior: <b>${U.esc(r.biggest.desc || MAINT_CATS[r.biggest.category]?.label || 'Manutenção')}</b>, ${U.eur(r.biggest.cost)}.</p>` : ''}`) : '',
+    r.fav || r.topMonth ? slide('g7', `<small>Curiosidades</small>
+      ${r.fav ? `<p>O teu posto favorito foi <b>${U.esc(r.fav[0])}</b>, com ${r.fav[1]} visita${r.fav[1] === 1 ? '' : 's'}.</p>` : ''}
+      ${r.topMonth ? `<p>O mês mais caro foi <b>${MESES_NOME[+r.topMonth[0] - 1]}</b>, com ${U.eur(r.topMonth[1])}.</p>` : ''}`) : '',
+    r.perCar.length > 1 ? slide('g2', `<small>Por carro</small>
+      ${r.perCar.map((x) => `<div class="recap-row"><b>${U.esc(carName(x.c))}</b><span>${U.eur(x.spent)}${x.km ? ` · ${U.num(x.km, 0)} km` : ''}</span></div>`).join('')}`) : '',
+    slide('g8', `<small>${year} acabou</small><h3>Boa estrada em ${year + 1}!</h3>
+      <p>Continua a registar os abastecimentos para o recap do próximo ano ficar ainda melhor.</p>
+      <button type="button" class="btn recap-share" data-recap-share>${icon('share')}Partilhar resumo</button>`)
+  ].filter(Boolean);
+
+  openSheet({
+    title: `Recap ${year}`,
+    body: `<div class="recap-track">${slides.join('')}</div>
+      <div class="recap-dots">${slides.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>`,
+    onMount: (form) => {
+      const track = form.querySelector('.recap-track');
+      const dots = [...form.querySelectorAll('.recap-dots i')];
+      track.addEventListener('scroll', () => {
+        const i = Math.round(track.scrollLeft / track.clientWidth);
+        dots.forEach((d, k) => d.classList.toggle('on', k === i));
+      }, { passive: true });
+      form.addEventListener('click', async (e) => {
+        if (!e.target.closest('[data-recap-share]')) return;
+        const txt = [`O meu ${year} na Vitas 🚙`,
+          `💶 ${U.eur(r.total)} gastos`,
+          r.km ? `🛣️ ${U.num(r.km, 0)} km` : '',
+          r.fills ? `⛽ ${U.num(r.liters, 0)} L de combustível` : '',
+          r.charges ? `⚡ ${U.num(r.kwh, 0)} kWh` : '',
+          r.maintCount ? `🔧 ${U.eur(r.maintSpent)} em manutenção` : ''].filter(Boolean).join('\n');
+        try {
+          if (navigator.share) await navigator.share({ text: txt });
+          else { await navigator.clipboard.writeText(txt); toast('Resumo copiado'); }
+        } catch { /* cancelado */ }
+      });
+    }
   });
 }
 
@@ -2125,8 +2347,20 @@ $('#importInput').addEventListener('change', async (e) => {
 // ------------------------------------------------------------------
 // Navegação e eventos
 // ------------------------------------------------------------------
+// Anima o ícone do separador (rodas do carro, gota da bomba, sino a tocar…)
+function animateTab(tab) {
+  const b = document.querySelector(`#tabbar .tab[data-tab="${tab}"]`);
+  if (!b) return;
+  b.classList.remove('anim');
+  void b.offsetWidth;
+  b.classList.add('anim');
+  clearTimeout(b._animT);
+  b._animT = setTimeout(() => b.classList.remove('anim'), 1000);
+}
+
 function goto(tab) {
   if (!TABS[tab]) return;
+  animateTab(tab);
   const keys = Object.keys(TABS);
   const from = keys.indexOf(ui.tab);
   const to = keys.indexOf(tab);
@@ -2163,6 +2397,9 @@ const actions = {
     (f?.kind === 'elec' ? chargeForm : fuelForm)(f);
   },
   energy: (el) => { ui.energy = el.dataset.mode; render(); },
+  'price-key': (el) => { ui[el.dataset.mode] = el.dataset.key; render(); },
+  recap: () => recapSheet(),
+  'recap-hide': () => { S.settings.recapHidden = recapYear(); save(S); render(); toast('Encontras o recap no Perfil'); },
   'add-maint': () => maintForm(),
   'edit-maint': (el) => maintForm(S.maint.find((x) => x.id === el.dataset.id)),
   'add-rem': (el) => remForm(null, el?.dataset?.type),

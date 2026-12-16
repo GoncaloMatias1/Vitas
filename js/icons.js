@@ -35,3 +35,20 @@ const P = {
 
 export const icon = (name, cls = '') =>
   `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+
+// Ícones da barra de separadores, com partes que se animam ao tocar:
+// carro (anda e as rodas giram), bomba (cai uma gota), chave (aperta),
+// sino (toca) e perfil (acena com a cabeça).
+const TAB = {
+  car: '<g class="a-body"><path d="M3 16v-4l2-5a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 7l2 5v4a1 1 0 0 1-1 1h-1M5 17H4a1 1 0 0 1-1-1M9 17h6M3.5 12h17"/></g>' +
+    '<g class="a-wheel"><circle cx="7" cy="17" r="2"/><path d="M7 15.6v2.8"/></g>' +
+    '<g class="a-wheel"><circle cx="17" cy="17" r="2"/><path d="M17 15.6v2.8"/></g>',
+  fuel: '<g class="a-pump"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M6 8h6M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/></g>' +
+    '<path class="a-drop" d="M18 6.6s1.3 1.5 1.3 2.4a1.3 1.3 0 0 1-2.6 0c0-.9 1.3-2.4 1.3-2.4z" fill="currentColor" stroke="none"/>',
+  maint: '<g class="a-wrench"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2l-5.7 5.7a1.8 1.8 0 0 0 2.6 2.6l5.7-5.7a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.3-.5-.5-2.3z"/></g>',
+  rem: '<g class="a-bell"><path d="M6 9a6 6 0 1 1 12 0c0 6.5 3 8 3 8H3s3-1.5 3-8"/><path class="a-clapper" d="M10 20.5a2 2 0 0 0 4 0"/></g>',
+  profile: '<g class="a-head"><circle cx="12" cy="8" r="4"/></g><path d="M4 21a8 8 0 0 1 16 0"/>'
+};
+
+export const tabIcon = (name) =>
+  `<svg class="ico tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB[name] || ''}</svg>`;
