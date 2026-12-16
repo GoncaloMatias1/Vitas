@@ -81,7 +81,8 @@ const INS_PAY = { yearly: 'Anual', semiannual: 'Semestral', quarterly: 'Trimestr
 // ------------------------------------------------------------------
 const car = () => S.cars.find((c) => c.id === S.activeCarId) || S.cars[0] || null;
 const carById = (id) => S.cars.find((c) => c.id === id) || null;
-const carName = (c) => (c ? c.name || [c.brand, c.model].filter(Boolean).join(' ') || 'Carro' : '');
+// O nome do carro é a marca e o modelo; o campo "nome" antigo só serve de recurso para carros que não os têm
+const carName = (c) => (c ? [c.brand, c.model].filter(Boolean).join(' ') || c.name || 'Carro' : '');
 const remTitle = (r) => r.title || REM_TYPES[r.type]?.label || 'Lembrete';
 const fuelOf = (id) => S.fuel.filter((f) => f.carId === id); // abastecimentos + carregamentos
 const liquidOf = (id) => fuelOf(id).filter((f) => f.kind !== 'elec');
@@ -490,7 +491,7 @@ function viewCar(c) {
       </button>
       <div class="car-hero-main">
         <h2>${U.esc(carName(c))}</h2>
-        <small>${U.esc([c.brand, c.model, c.version].filter(Boolean).join(' ') || '—')}${c.year ? ' · ' + U.esc(c.year) : ''}</small>
+        ${c.version || c.year ? `<small>${U.esc([c.version, c.year].filter(Boolean).join(' · '))}</small>` : ''}
         ${plate(c.plate, c.firstReg)}
         ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
       </div>
@@ -870,7 +871,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 2.0.4</p>`;
+  <p class="foot">Vitas 2.0.5</p>`;
   return split(a, b);
 }
 
@@ -1161,9 +1162,8 @@ function carForm(existing) {
     body:
       photoBlock() +
       group(
-        row('Nome', text('name', c.name, 'Ex.: O meu carro')) +
-        row('Marca', text('brand', c.brand, 'Opcional')) +
-        row('Modelo', text('model', c.model, 'Opcional')) +
+        row('Marca', text('brand', c.brand, 'Ex.: Suzuki')) +
+        row('Modelo', text('model', c.model, 'Ex.: Vitara')) +
         row('Versão', text('version', c.version, 'Opcional')) +
         row('Matrícula', text('plate', c.plate, 'Opcional', 'autocapitalize="characters"')) +
         row('Ano', intIn('year', c.year, 'Opcional')) +
@@ -1217,7 +1217,7 @@ function carForm(existing) {
       })() : '') +
       (isNew ? group(row('Criar lembretes de inspeção e IUC', toggle('autoRem', true)), 'Os carros 100% elétricos estão isentos de IUC, por isso só é criado o lembrete da inspeção.') : ''),
     onSubmit: (d, form) => {
-      if (!d.name && !d.brand && !d.model) return invalid(form, 'name', 'Dá um nome ou modelo ao carro');
+      if (!d.brand.trim() && !d.model.trim()) return invalid(form, 'brand', 'Indica a marca ou o modelo do carro');
       const n = (v) => U.parseNum(v);
       const fr = firstRegFrom(d);
       if (fr.error) return invalid(form, fr.error[0], fr.error[1]);
@@ -1225,7 +1225,7 @@ function carForm(existing) {
       if (n(d.initialKm) != null && n(d.initialKm) < lastKm)
         return invalid(form, 'initialKm', `O último registo já tem ${U.km(lastKm)}. Os quilómetros não podem ser menos do que isso.`);
       const data = {
-        name: d.name.trim(), brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
+        name: existing?.name || '', brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
         plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
         fuel: d.fuel, tank: n(d.tank), battery: n(d.battery), range: n(d.range), cc: n(d.cc), hp: n(d.hp), initialKm: n(d.initialKm),
         ...firstRegFrom(d), vin: d.vin.trim().toUpperCase(), category: d.category,
@@ -1799,7 +1799,11 @@ function buildShared(c) {
     year: c.year || null, fuel: c.fuel || ''
   };
   if (sh.photo && c.photo) d.photo = c.photo;
-  if (sh.plate && c.plate) d.plate = c.plate;
+  if (sh.plate && c.plate) {
+    d.plate = c.plate;
+    // Só o mês e o ano (o que aparece na faixa amarela), nunca o dia
+    if (c.firstReg) d.plateDate = c.firstReg.slice(0, 7);
+  }
   if (sh.specs) {
     d.specs = Object.fromEntries(Object.entries({
       'Potência': c.hp ? `${U.num(c.hp, 0)} cv` : '',
@@ -1894,7 +1898,7 @@ function shareSheet(c, back) {
   openSheet({
     title: 'Partilhar com amigos',
     body: `<div class="card car-hero mini">${carImg(c, 'car-thumb')}<div class="car-hero-main"><b>${U.esc(carName(c))}</b>
-        <small>${U.esc([c.brand, c.model].filter(Boolean).join(' ') || '—')}</small></div></div>
+        ${c.plate ? `<small>${U.esc(c.plate)}</small>` : ''}</div></div>
       <div class="share-box" data-share="${sh.on ? 'on' : 'off'}">` +
       group(
         row('Partilhar este carro', toggle('share_on', sh.on)) +
@@ -2069,9 +2073,9 @@ function renderFriendCars(f, cars, still = false) {
     return `<div class="card friend-car">
       <div class="car-hero">
         ${carImg({ photo: d.photo }, 'car-hero-img')}
-        <div class="car-hero-main"><h2>${U.esc(d.name)}</h2>
-          <small>${U.esc([d.brand, d.model, d.version].filter(Boolean).join(' ') || '—')}${d.year ? ' · ' + U.esc(d.year) : ''}</small>
-          ${plate(d.plate)}</div>
+        <div class="car-hero-main"><h2>${U.esc(carName(d))}</h2>
+          ${d.version || d.year ? `<small>${U.esc([d.version, d.year].filter(Boolean).join(' · '))}</small>` : ''}
+          ${plate(d.plate, /^\d{4}-\d{2}$/.test(d.plateDate || '') ? `${d.plateDate}-01` : null)}</div>
       </div>
       <div class="kvs flat">
         ${kv('Energia', U.esc(d.fuel))}
