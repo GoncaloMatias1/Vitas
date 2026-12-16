@@ -654,7 +654,9 @@ h1 { transition: opacity .2s; }
 
 /* ---------- Ecrã de arranque ---------- */
 .splash {
-  position: absolute; inset: 0; z-index: 100; background: var(--bg);
+  /* Fixo ao ecrã inteiro (e não à altura da app, que é ajustada depois pelo JS),
+     para ficar exatamente no mesmo sítio da imagem de arranque */
+  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 100; background: var(--bg);
   display: grid; place-items: center;
   transition: opacity 0.35s ease;
 }
