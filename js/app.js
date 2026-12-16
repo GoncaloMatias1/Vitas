@@ -156,6 +156,22 @@ function plateNeedsDate(c) {
   return /^[0-9]{4}[A-Z]{2}$/.test(raw) || /^[0-9]{2}[A-Z]{2}[0-9]{2}$/.test(raw);
 }
 
+// Ficha rápida ao lado do carro (só aparece quando o cartão é largo, ex.: iPad)
+function heroFacts(c) {
+  const f = [
+    ['Energia', c.fuel],
+    ['Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''],
+    ['Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''],
+    ['Caixa', c.gearbox ? GEARBOX[c.gearbox] : ''],
+    ['Tração', c.drive ? DRIVE[c.drive] : ''],
+    ['Bateria', c.battery && usesElec(c) ? `${U.num(c.battery, 1)} kWh` : ''],
+    ['Lugares', c.seats || ''],
+    ['Cor', c.color || '']
+  ].filter(([, v]) => v).slice(0, 6);
+  if (!f.length) return '';
+  return `<div class="hero-facts">${f.map(([k, v]) => `<div><small>${k}</small><b>${U.esc(v)}</b></div>`).join('')}</div>`;
+}
+
 function plate(p, firstReg) {
   if (!p) return '';
   const raw = String(p).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -495,6 +511,7 @@ function viewCar(c) {
         ${plate(c.plate, c.firstReg)}
         ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
       </div>
+      ${heroFacts(c)}
     </div>
     <div class="grid">
       <div class="card stat"><small>Quilómetros</small><b>${kmNow ? U.km(kmNow) : '—'}</b></div>
@@ -871,7 +888,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 2.0.5</p>`;
+  <p class="foot">Vitas 2.0.6</p>`;
   return split(a, b);
 }
 
