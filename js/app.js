@@ -160,28 +160,44 @@ function plateNeedsDate(c) {
 // iPhone: faixa ao estilo da App Store (rótulo, valor grande, unidade) que desliza
 // se houver mais de 3. iPad: grelha ao lado da foto.
 const FUEL_SHORT = { 'Gasolina 95': ['Gasolina', '95'], 'Gasolina 98': ['Gasolina', '98'], 'Híbrido plug-in': ['Plug-in', 'híbrido'], 'Elétrico': ['Elétrico', ''] };
-function heroFacts(c) {
+const FACT_KEYS = { hp: 'Potência', torque: 'Binário', fuel: 'Energia', cc: 'Cilindrada', gearbox: 'Caixa', drive: 'Tração', battery: 'Bateria', range: 'Autonomia', weight: 'Peso', seats: 'Lugares', doors: 'Portas', euro: 'Norma Euro', color: 'Cor' };
+const FACTS_PHONE = 4;
+function factsOf(c) {
   const num = (v, d = 0) => U.num(v, d);
   const fuel = FUEL_SHORT[c.fuel] || [c.fuel, ''];
   const drive = { fwd: ['Dianteira', ''], rwd: ['Traseira', ''], awd: ['4x4', 'integral'] }[c.drive];
-  const f = [
-    ['Potência', c.hp && num(c.hp), 'cv'],
-    ['Binário', c.torque && num(c.torque), 'Nm'],
-    ['Energia', c.fuel && fuel[0], fuel[1]],
-    ['Cilindrada', c.cc && num(c.cc), 'cm³'],
-    ['Caixa', c.gearbox && GEARBOX[c.gearbox], ''],
-    ['Tração', drive && drive[0], drive?.[1] || ''],
-    ['Bateria', c.battery && usesElec(c) && num(c.battery, 1), 'kWh'],
-    ['Autonomia', c.range && usesElec(c) && num(c.range), 'km'],
-    ['Peso', c.weight && num(c.weight), 'kg'],
-    ['Lugares', c.seats && num(c.seats), ''],
-    ['Portas', c.doors && num(c.doors), ''],
-    ['Norma', c.euro && c.euro, ''],
-    ['Cor', c.color && c.color, '']
-  ].filter(([, v]) => v);
-  if (!f.length) return '';
-  return `<div class="hero-facts ${f.length > 3 ? 'many' : ''}" style="--n:${Math.min(f.length, 3)}">${f.map(([k, v, u], i) =>
-    `<div class="${i >= 9 ? 'extra' : ''}"><small>${k}</small><b>${U.esc(v)}${u ? `<em> ${U.esc(u)}</em>` : ''}</b>${u ? `<i>${U.esc(u)}</i>` : '<i>&nbsp;</i>'}</div>`).join('')}</div>`;
+  const v = {
+    hp: [c.hp && num(c.hp), 'cv'],
+    torque: [c.torque && num(c.torque), 'Nm'],
+    fuel: [c.fuel && fuel[0], fuel[1]],
+    cc: [c.cc && num(c.cc), 'cm³'],
+    gearbox: [c.gearbox && GEARBOX[c.gearbox], ''],
+    drive: [drive && drive[0], drive?.[1] || ''],
+    battery: [c.battery && usesElec(c) && num(c.battery, 1), 'kWh'],
+    range: [c.range && usesElec(c) && num(c.range), 'km'],
+    weight: [c.weight && num(c.weight), 'kg'],
+    seats: [c.seats && num(c.seats), ''],
+    doors: [c.doors && num(c.doors), ''],
+    euro: [c.euro && c.euro, ''],
+    color: [c.color && c.color, '']
+  };
+  return Object.keys(FACT_KEYS).filter((k) => v[k][0]).map((k) => ({ k, label: k === 'euro' ? 'Norma' : FACT_KEYS[k], v: v[k][0], u: v[k][1] }));
+}
+// O que aparece no iPhone: o que o dono escolheu (até 4) ou, por omissão, os 4 primeiros
+function chosenFacts(c) {
+  const keys = Object.keys(FACT_KEYS);
+  return Array.isArray(c.facts) ? c.facts.filter((k) => keys.includes(k)).slice(0, FACTS_PHONE) : null;
+}
+function heroFacts(c) {
+  const all = factsOf(c);
+  if (!all.length) return '';
+  const chosen = chosenFacts(c);
+  const phone = chosen ? all.filter((f) => chosen.includes(f.k)) : all.slice(0, FACTS_PHONE);
+  const pk = new Set(phone.map((f) => f.k));
+  // iPad: os escolhidos primeiro e depois os outros (até 9)
+  const ordered = [...phone, ...all.filter((f) => !pk.has(f.k))];
+  return `<div class="hero-facts ${phone.length ? '' : 'none'}" style="--n:${Math.max(phone.length, 1)}">${ordered.map((f, i) =>
+    `<div class="${pk.has(f.k) ? 'on' : ''} ${i >= 9 ? 'extra' : ''}"><small>${f.label}</small><b>${U.esc(f.v)}${f.u ? `<em> ${U.esc(f.u)}</em>` : ''}</b><i>${f.u ? U.esc(f.u) : '&nbsp;'}</i></div>`).join('')}</div>`;
 }
 
 function plate(p, firstReg) {
@@ -297,11 +313,8 @@ function balanceSplit() {
     const isHead = el.matches('h4.section, button.section');
     blocks.push({ els: [el], open: isHead });
   }
-  if (getComputedStyle(split).display !== 'grid') {
-    // Uma coluna: repõe a ordem original
-    nodes.forEach((el) => L.appendChild(el));
-    return;
-  }
+  // Uma coluna: a ordem já é a original (esquerda e depois direita), não se mexe
+  if (getComputedStyle(split).display !== 'grid') return;
   const h = blocks.map((b) => {
     const a = b.els[0].getBoundingClientRect();
     const z = b.els[b.els.length - 1].getBoundingClientRect();
@@ -316,6 +329,8 @@ function balanceSplit() {
     if (diff < bestDiff - 1) { bestDiff = diff; best = k; }
   }
   blocks.forEach((b, i) => b.els.forEach((el) => (i < best ? L : R).appendChild(el)));
+  // Mudar um elemento de sítio repõe o scroll: os gráficos voltam aos meses mais recentes
+  split.querySelectorAll('.hscroll.scrolls').forEach((el) => (el.scrollLeft = el.scrollWidth));
 }
 
 // Barras (uma por mês ou por atesto). data: [{label, parts:[{v,color}]}]
@@ -948,7 +963,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 2.1</p>`;
+  <p class="foot">Vitas 2.2</p>`;
   return split(a, b);
 }
 
@@ -1028,7 +1043,7 @@ function render() {
   $('#title').textContent = ui.tab === 'car' ? carName(c) : TABS[ui.tab].title;
 
   const chip = $('#carChip');
-  chip.hidden = ui.tab === 'profile' || ui.tab === 'rem' || (ui.tab === 'car' && S.cars.length < 2);
+  chip.hidden = ui.tab === 'profile' || (ui.tab === 'car' && S.cars.length < 2);
   chip.innerHTML = `${icon('car')}<span>${U.esc(carName(c))}</span>${S.cars.length > 1 ? icon('chevronDown', 'sm') : ''}`;
   $('#addBtn').innerHTML = icon('plus');
 
@@ -1224,6 +1239,14 @@ function carForm(existing) {
       };
       form.elements.fuel.addEventListener('change', energy);
       energy();
+      // Ficha no cartão do carro: no máximo 4
+      form.addEventListener('change', (e) => {
+        if (!e.target.name?.startsWith('fact_') || !e.target.checked) return;
+        if (form.querySelectorAll('input[name^="fact_"]:checked').length > FACTS_PHONE) {
+          e.target.checked = false;
+          toast(`Escolhe no máximo ${FACTS_PHONE}`);
+        }
+      });
       form.elements.share_on?.addEventListener('change', (e) => {
         form.querySelector('.share-box').dataset.share = e.target.checked ? 'on' : 'off';
         if (e.target.checked && !loggedIn()) toast('Precisas de conta para partilhar com amigos');
@@ -1271,6 +1294,11 @@ function carForm(existing) {
         row('N.º de quadro', text('vin', c.vin, 'Opcional', 'autocapitalize="characters"')),
         'Tudo opcional: o que não souberes fica em branco.', 'Ficha técnica'
       ) +
+      (() => {
+        const on = chosenFacts(c) || (factsOf(c).length ? factsOf(c) : Object.keys(FACT_KEYS).map((k) => ({ k }))).slice(0, FACTS_PHONE).map((f) => f.k);
+        return group(Object.entries(FACT_KEYS).map(([k, l]) => row(l, toggle(`fact_${k}`, on.includes(k)))).join(''),
+          `Escolhe até ${FACTS_PHONE} para o cartão do carro no iPhone. Só aparecem os que tiverem valor na ficha técnica. No iPad aparecem também os outros.`, 'No cartão do carro');
+      })() +
       group(
         row('Seguradora', text('insurer', c.insurer, 'Opcional')) +
         row('N.º de apólice', text('policy', c.policy, 'Opcional')) +
@@ -1306,7 +1334,8 @@ function carForm(existing) {
       const data = {
         name: existing?.name || '', brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
         plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
-        fuel: d.fuel, tank: n(d.tank), battery: n(d.battery), range: n(d.range), cc: n(d.cc), hp: n(d.hp), torque: n(d.torque), initialKm: n(d.initialKm),
+        fuel: d.fuel, tank: n(d.tank), battery: n(d.battery), range: n(d.range), cc: n(d.cc), hp: n(d.hp), torque: n(d.torque),
+        facts: Object.keys(FACT_KEYS).filter((k) => d[`fact_${k}`]).slice(0, FACTS_PHONE), initialKm: n(d.initialKm),
         ...firstRegFrom(d), vin: d.vin.trim().toUpperCase(), category: d.category,
         gearbox: d.gearbox, drive: d.drive, doors: n(d.doors), seats: n(d.seats), weight: n(d.weight),
         tyres: d.tyres.trim(), oil: d.oil.trim().toUpperCase(), co2: n(d.co2), euro: d.euro.trim(),
@@ -2566,7 +2595,7 @@ document.addEventListener('click', (e) => {
 });
 
 $('#backdrop').addEventListener('click', closeSheet);
-$('#carChip').addEventListener('click', () => { if (S.cars.length > 1) carPicker(); else goto('profile'); });
+$('#carChip').addEventListener('click', () => { if (S.cars.length > 1) carPicker(); else goto('car'); });
 $('#addBtn').addEventListener('click', () => {
   if (!car()) return carForm();
   const c = car();

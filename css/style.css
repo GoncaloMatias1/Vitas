@@ -454,41 +454,40 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .car-hero { display: flex; align-items: center; gap: 16px; container: hero / inline-size; }
 .car-hero:has(.hero-facts) { flex-wrap: wrap; row-gap: 14px; }
 
-/* iPhone: faixa ao estilo da App Store, por baixo da foto. Até 3 itens ocupam
-   a largura toda; com mais, desliza para o lado (vê-se um bocado do seguinte). */
+/* iPhone: até 4 itens escolhidos pelo dono, numa linha por baixo, sem deslizar */
 .hero-facts {
-  flex: 1 0 100%; display: flex; margin: 0 -16px -4px; padding: 13px 0 0;
-  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
-  background: linear-gradient(var(--sep), var(--sep)) 16px 0 / calc(100% - 32px) 0.5px no-repeat;
+  flex: 1 0 100%; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  margin: 0 -6px -4px; padding: 13px 0 0;
+  background: linear-gradient(var(--sep), var(--sep)) 6px 0 / calc(100% - 12px) 0.5px no-repeat;
 }
-.hero-facts::-webkit-scrollbar { display: none; }
-.hero-facts div {
-  flex: 1 1 0; min-width: 0; position: relative; text-align: center; padding: 0 6px;
-  scroll-snap-align: start; display: flex; flex-direction: column; align-items: center;
-}
-.hero-facts.many div { flex: 0 0 calc((100cqw + 32px) / 3.4); }
-.hero-facts.many { -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
-.hero-facts.many div:first-child { scroll-margin-left: 0; }
-.hero-facts div + div::before {
+.hero-facts.none { display: none; }
+.hero-facts div { display: none; min-width: 0; position: relative; text-align: center; padding: 0 4px; flex-direction: column; align-items: center; }
+.hero-facts div.on { display: flex; }
+.hero-facts div.on ~ div.on::before {
   content: ""; position: absolute; left: 0; top: 14%; bottom: 14%; width: 0.5px; background: var(--sep);
 }
 .hero-facts small {
-  display: block; color: var(--muted); font-size: 10.5px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap;
+  display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; max-width: 100%;
+  text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hero-facts b {
   display: block; font-size: 20px; font-weight: 700; margin-top: 3px; letter-spacing: -0.3px;
   max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.hero-facts[style*="--n:4"] b { font-size: 17px; }
 .hero-facts b em { display: none; }
 .hero-facts i { display: block; font-style: normal; color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 1px; }
-.hero-facts .extra { display: flex; }
-/* Ecrãs pequenos (iPhone SE/mini): valores um pouco menores */
-@container hero (max-width: 330px) { .hero-facts b { font-size: 18px; } }
 
-/* iPhone: a foto acompanha a altura do texto */
-.car-hero:has(.hero-facts) .car-hero-img { width: 88px; height: 88px; border-radius: 20px; }
-.car-hero:has(.hero-facts) .car-hero-pic { border-radius: 20px; }
+/* iPhone: cartão centrado (foto, nome, matrícula e por baixo a ficha) */
+@media (max-width: 699px) {
+  #main .car-hero:not(.mini) { flex-direction: column; text-align: center; gap: 12px; padding-top: 20px; }
+  #main .car-hero:not(.mini) .car-hero-img { width: 104px; height: 104px; border-radius: 24px; }
+  #main .car-hero:not(.mini) .car-hero-pic { border-radius: 24px; }
+  #main .car-hero:not(.mini) .car-hero-main { align-items: center; gap: 6px; }
+  #main .car-hero:not(.mini) .car-hero-main h2 { font-size: 24px; }
+  #main .car-hero:has(.hero-facts:not(.none)) { padding-bottom: 18px; }
+  #main .car-hero .hero-facts { align-self: stretch; }
+}
 
 /* iPad: grelha ao lado da foto */
 @container hero (min-width: 500px) {
@@ -501,13 +500,14 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
     margin: 0 0 0 auto; padding: 0 0 0 20px; overflow: visible; background: none;
     border-left: 0.5px solid var(--sep); flex: 1 1 auto; max-width: 440px; align-self: center;
   }
-  .hero-facts div, .hero-facts.many div { display: block; flex: none; text-align: left; padding: 0; }
-  .hero-facts div + div::before { display: none; }
-  .hero-facts.many { -webkit-mask-image: none; mask-image: none; }
+  .hero-facts, .hero-facts.none { display: grid; }
+  .hero-facts div, .hero-facts div.on { display: block; text-align: left; padding: 0; }
+  .hero-facts div.on ~ div.on::before { display: none; }
+  .hero-facts[style*="--n:4"] b { font-size: 15px; }
   .hero-facts small { font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; }
   .hero-facts b { font-size: 15px; font-weight: 600; margin-top: 2px; letter-spacing: 0; }
   .hero-facts b em { display: inline; font-style: normal; }
-  .hero-facts i, .hero-facts.many .extra { display: none; }
+  .hero-facts i, .hero-facts .extra { display: none; }
 }
 @container hero (min-width: 500px) and (max-width: 680px) {
   .hero-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -570,24 +570,10 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .sheet:not(.open) { transition: transform 0.25s, opacity 0.2s, visibility 0s 0.25s; }
 }
 
-/* iPad na horizontal e computador: duas colunas */
+/* iPad na horizontal e computador: o mesmo layout de uma coluna do iPad ao alto,
+   centrado, para os cartões ficarem sempre alinhados */
 @media (min-width: 1000px) {
-  .page-wrap { max-width: 1240px; }
-  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-  .pane { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .split .grid { grid-template-columns: 1fr 1fr; }
-  .split .grid .stat.wide { grid-column: span 2; }
-  .stack.cols { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-  /* Os blocos são repartidos pelas colunas em JS; os títulos de secção têm
-     sempre o mesmo espaço, menos o primeiro de cada coluna */
-  .pane > .section { margin-top: 10px; }
-  .pane > .section:first-child { margin-top: 2px; }
-  /* Detalhes do carro em duas colunas, para o cartão não ficar enorme */
-  .split .kvs:not(.flat) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; }
-  .split .kvs:not(.flat) .kv + .kv { border-top: 0; }
-  .split .kvs:not(.flat) .kv:nth-child(n+3) { border-top: 0.5px solid var(--sep); }
-  .split .kvs:not(.flat) > :not(.kv) { grid-column: 1 / -1; }
-  .split .kvs:not(.flat) > .btn { justify-self: start; }
+  .page-wrap { max-width: 900px; }
 }
 
 /* ---------- Elétricos e híbridos plug-in ---------- */
