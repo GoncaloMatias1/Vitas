@@ -221,7 +221,7 @@ function plate(p, firstReg) {
 const safePhoto = (p) => (typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : null);
 const carImg = (c, cls) => {
   const p = safePhoto(c?.photo);
-  return `<img src="${p || 'icons/icon-192.png'}" alt="" class="${cls}${p ? ' photo' : ''}">`;
+  return `<img src="${p || 'icons/icon-512.png'}" alt="" class="${cls}${p ? ' photo' : ''}">`;
 };
 const split = (a, b) => `<div class="split"><div class="pane">${a}</div><div class="pane">${b}</div></div>`;
 
@@ -562,8 +562,7 @@ function viewCar(c) {
         ${kv('Próximo pagamento', insDate ? U.dateLong(insDate) : '')}
         ${kv('Pagamento', [INS_PAY[c.insurancePay], c.insuranceCost != null ? U.eur(c.insuranceCost) : ''].filter(Boolean).join(' · '))}
       </div>`
-    : `<button class="card banner" data-action="edit-car" data-id="${c.id}">${tile('shield', '#5856D6')}
-        <span><b>Adiciona os dados do seguro</b><small>Recebes um lembrete antes de cada pagamento.</small></span>${icon('chevronRight', 'sm muted')}</button>`;
+    : ''; // sem dados: o seguro já aparece nos Prazos, com o botão Definir
 
   const lastFuel = [...fuel].sort(byDateDesc)[0];
   const lastMaint = [...maint].sort(byDateDesc)[0];
@@ -963,7 +962,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 2.2.1</p>`;
+  <p class="foot">Vitas 2.2.2</p>`;
   return split(a, b);
 }
 
@@ -2653,19 +2652,17 @@ window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 // ------------------------------------------------------------------
 // Arranque
 // ------------------------------------------------------------------
-// Ecrã de arranque: nome da app e o teu carro, que depois desaparece suavemente
+// Ecrã de arranque: ícone, nome e autor, iguais às imagens de arranque; depois um fade simples
 (function splash() {
   const el = $('#splash');
   if (!el) return;
   if (new URLSearchParams(location.search).has('splash')) return; // usado para gerar as imagens de arranque
-  const c = car();
-  if (c) $('#splashCar').innerHTML = `${U.esc(carName(c))}${c.plate ? ` <span>· ${U.esc(c.plate)}</span>` : ''}`;
   const t0 = performance.now();
   const hide = () => {
     const wait = Math.max(0, 700 - (performance.now() - t0));
     setTimeout(() => {
       el.classList.add('hide');
-      setTimeout(() => el.remove(), 600);
+      setTimeout(() => el.remove(), 400);
     }, wait);
   };
   requestAnimationFrame(() => requestAnimationFrame(hide));
