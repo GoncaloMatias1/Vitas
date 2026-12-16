@@ -656,16 +656,20 @@ h1 { transition: opacity .2s; }
 .splash {
   /* Fixo ao ecrã inteiro (e não à altura da app, que é ajustada depois pelo JS),
      para ficar exatamente no mesmo sítio da imagem de arranque */
-  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 100; background: var(--bg);
+  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 100; background: #000; color: #fff;
   display: grid; place-items: center;
   transition: opacity 0.35s ease;
 }
 .splash-mid { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: -6vh; }
+/* A imagem de arranque do iPhone é só preto: o ícone e o nome aparecem aqui com um fade,
+   assim não há duas versões desencontradas a cruzar-se */
+.splash-mid, .splash-by { animation: splash-in 0.3s ease both; }
+@keyframes splash-in { from { opacity: 0; } }
 .splash-icon { width: 120px; height: 120px; border-radius: 27px; box-shadow: 0 16px 40px rgba(0,0,0,0.22); }
 .splash-name { font-size: 34px; font-weight: 800; letter-spacing: 0.3px; }
 .splash-by {
   position: absolute; left: 0; right: 0; bottom: 7vh;
-  text-align: center; font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0.2px;
+  text-align: center; font-size: 13px; font-weight: 500; color: #8E8E93; letter-spacing: 0.2px;
 }
 /* Simples de propósito: só um fade, sem brilhos nem zoom */
 .splash.hide { opacity: 0; pointer-events: none; }

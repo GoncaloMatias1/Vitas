@@ -1,9 +1,6 @@
 # Gera as imagens de arranque (splash) do iPhone e iPad.
-# Uso: na pasta do repo, "python3 -m http.server 8765" noutro terminal e depois
-#      "python3 tools/gerar-splash.py" (precisa de: pip install playwright pillow).
+# Uso: na pasta do repo, "python3 tools/gerar-splash.py" (precisa de: pip install pillow).
 # Imprime as tags <link> para colar no index.html.
-import asyncio, os
-from playwright.async_api import async_playwright
 from PIL import Image
 # (largura, altura, dpr, tablet?) em pontos CSS, orientação vertical
 DEVICES = [
@@ -30,23 +27,16 @@ DEVICES = [
     (744, 1133, 2, True),  # iPad mini 6+
 ]
 OUT = 'splash'
-async def main():
+# As imagens de arranque são só preto liso (o ícone e o nome aparecem depois,
+# já dentro da app). Assim a passagem do iPhone para a app nunca dá clarão.
+def main():
     links = []
-    async with async_playwright() as p:
-        b = await p.chromium.launch(args=["--no-sandbox"])
-        for scheme in ['light', 'dark']:
-            for (w, h, dpr, tablet) in DEVICES:
-                orients = [('portrait', w, h)] + ([('landscape', h, w)] if tablet else [])
-                for (o, vw, vh) in orients:
-                    ctx = await b.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=dpr, color_scheme=scheme)
-                    pg = await ctx.new_page()
-                    await pg.goto("http://localhost:8765/?splash")
-                    await pg.wait_for_timeout(500)
-                    name = f"{OUT}/{scheme}-{vw*dpr}x{vh*dpr}.jpg"
-                    await pg.screenshot(path=name)
-                    await ctx.close()
-                    Image.open(name).convert("RGB").save(name, "JPEG", quality=86, optimize=True, progressive=True)
-                    links.append(f'  <link rel="apple-touch-startup-image" href="{name}" media="screen and (device-width: {w}px) and (device-height: {h}px) and (-webkit-device-pixel-ratio: {dpr}) and (orientation: {o}) and (prefers-color-scheme: {scheme})">')
-        await b.close()
+    for scheme in ['light', 'dark']:
+        for (w, h, dpr, tablet) in DEVICES:
+            orients = [('portrait', w, h)] + ([('landscape', h, w)] if tablet else [])
+            for (o, vw, vh) in orients:
+                name = f"{OUT}/{scheme}-{vw*dpr}x{vh*dpr}.jpg"
+                Image.new("RGB", (vw * dpr, vh * dpr), (0, 0, 0)).save(name, "JPEG", quality=80, optimize=True)
+                links.append(f'  <link rel="apple-touch-startup-image" href="{name}" media="screen and (device-width: {w}px) and (device-height: {h}px) and (-webkit-device-pixel-ratio: {dpr}) and (orientation: {o}) and (prefers-color-scheme: {scheme})">')
     print("\n".join(links))
-asyncio.run(main())
+main()
