@@ -439,7 +439,7 @@ function viewCar(c) {
     kv('Modelo', U.esc(c.model)),
     kv('Versão', U.esc(c.version)),
     kv('Ano', c.year ? U.esc(c.year) : ''),
-    kv('1.ª matrícula', c.firstReg ? U.dateLong(c.firstReg) : ''),
+    kv('1.ª matrícula', c.firstReg ? (c.firstRegNoDay ? `${MESES_NOME[+c.firstReg.slice(5, 7) - 1]} de ${c.firstReg.slice(0, 4)}` : U.dateLong(c.firstReg)) : ''),
     kv(isEV(c) ? 'Energia' : 'Combustível', U.esc(c.fuel)),
     kv('Depósito', c.tank && usesFuel(c) ? `${U.num(c.tank, 0)} L` : ''),
     kv('Bateria', c.battery && usesElec(c) ? `${U.num(c.battery, 1)} kWh` : ''),
@@ -492,7 +492,7 @@ function viewCar(c) {
         <h2>${U.esc(carName(c))}</h2>
         <small>${U.esc([c.brand, c.model, c.version].filter(Boolean).join(' ') || '—')}${c.year ? ' · ' + U.esc(c.year) : ''}</small>
         ${plate(c.plate, c.firstReg)}
-        ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe a data da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
+        ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
       </div>
     </div>
     <div class="grid">
@@ -870,7 +870,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 2.0.2</p>`;
+  <p class="foot">Vitas 2.0.3</p>`;
   return split(a, b);
 }
 
@@ -1107,6 +1107,23 @@ async function changeCarPhoto(c) {
   toast('Foto atualizada');
 }
 
+// Data da 1.ª matrícula a partir do mês (obrigatório se houver data) e do dia (opcional).
+// Sem dia, guarda-se o dia 1 e marca-se que o dia não é conhecido.
+function firstRegFrom(d) {
+  const m = String(d.firstRegMonth || '').trim().replace(/\//g, '-');
+  const day = U.parseNum(d.firstRegDay);
+  if (!m) return day ? { error: ['firstRegMonth', 'Indica também o mês e o ano'] } : { firstReg: null, firstRegNoDay: false };
+  let y, mo, r;
+  if ((r = m.match(/^(\d{4})-(\d{1,2})$/))) { y = +r[1]; mo = +r[2]; }
+  else if ((r = m.match(/^(\d{1,2})-(\d{4})$/))) { y = +r[2]; mo = +r[1]; }
+  else return { error: ['firstRegMonth', 'Mês inválido (ex.: 1997-05)'] };
+  if (y < 1900 || mo < 1 || mo > 12) return { error: ['firstRegMonth', 'Mês inválido (ex.: 1997-05)'] };
+  const last = new Date(y, mo, 0).getDate();
+  if (day != null && (day < 1 || day > last || day % 1)) return { error: ['firstRegDay', `O dia tem de estar entre 1 e ${last}`] };
+  const iso = `${y}-${String(mo).padStart(2, '0')}-${String(day || 1).padStart(2, '0')}`;
+  return { firstReg: iso, firstRegNoDay: day == null };
+}
+
 function carForm(existing) {
   const c = existing || {};
   const isNew = !existing;
@@ -1151,10 +1168,11 @@ function carForm(existing) {
         row('Matrícula', text('plate', c.plate, 'Opcional', 'autocapitalize="characters"')) +
         row('Ano', intIn('year', c.year, 'Opcional')) +
         row('Cor', text('color', c.color, 'Opcional')) +
-        row('Data da 1.ª matrícula', date('firstReg', c.firstReg)) +
+        row('1.ª matrícula (mês e ano)', `<input type="month" name="firstRegMonth" value="${c.firstReg ? c.firstReg.slice(0, 7) : ''}" placeholder="AAAA-MM">`) +
+        row('Dia (se souberes)', intIn('firstRegDay', c.firstReg && !c.firstRegNoDay ? +c.firstReg.slice(8, 10) : '', 'Opcional')) +
         row('Categoria', select('category', CATEGORIES, c.category || 'passageiros')) +
         row('Quilómetros atuais', intIn('initialKm', existing ? currentKm(c) || '' : '', 'Opcional')),
-        'Os quilómetros atualizam-se sozinhos sempre que registas um abastecimento, carregamento ou manutenção. A data da 1.ª matrícula (dia, mês e ano, está no DUA) serve para calcular a inspeção e o mês do IUC, e para mostrar o ano e o mês na faixa amarela da matrícula.', 'Identificação'
+        'Os quilómetros atualizam-se sozinhos sempre que registas um abastecimento, carregamento ou manutenção. A 1.ª matrícula (está no DUA) serve para calcular a inspeção e o mês do IUC, e para mostrar o ano e o mês na faixa amarela da matrícula. Se não souberes o dia, basta o mês.', 'Identificação'
       ) +
       group(
         row('Energia', select('fuel', objFrom(CAR_ENERGY), c.fuel || 'Gasóleo')) +
@@ -1201,6 +1219,8 @@ function carForm(existing) {
     onSubmit: (d, form) => {
       if (!d.name && !d.brand && !d.model) return invalid(form, 'name', 'Dá um nome ou modelo ao carro');
       const n = (v) => U.parseNum(v);
+      const fr = firstRegFrom(d);
+      if (fr.error) return invalid(form, fr.error[0], fr.error[1]);
       const lastKm = existing ? recordsKm(existing) : 0;
       if (n(d.initialKm) != null && n(d.initialKm) < lastKm)
         return invalid(form, 'initialKm', `O último registo já tem ${U.km(lastKm)}. Os quilómetros não podem ser menos do que isso.`);
@@ -1208,7 +1228,7 @@ function carForm(existing) {
         name: d.name.trim(), brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
         plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
         fuel: d.fuel, tank: n(d.tank), battery: n(d.battery), range: n(d.range), cc: n(d.cc), hp: n(d.hp), initialKm: n(d.initialKm),
-        firstReg: d.firstReg || null, vin: d.vin.trim().toUpperCase(), category: d.category,
+        ...firstRegFrom(d), vin: d.vin.trim().toUpperCase(), category: d.category,
         gearbox: d.gearbox, drive: d.drive, doors: n(d.doors), seats: n(d.seats), weight: n(d.weight),
         tyres: d.tyres.trim(), oil: d.oil.trim().toUpperCase(), co2: n(d.co2), euro: d.euro.trim(),
         insurer: d.insurer.trim(), policy: d.policy.trim(), insuranceDate: d.insuranceDate || null,
@@ -1227,7 +1247,7 @@ function carForm(existing) {
           if (insp) {
             const age = (U.fromISO(insp) - U.fromISO(target.firstReg)) / (365.25 * 86400000);
             const yearlyFrom = target.category === 'mercadorias' ? 2 : 8;
-            S.reminders.push({ id: uid(), carId: target.id, type: 'inspecao', title: '', dueDate: insp, repeat: age >= yearlyFrom ? 'yearly' : 'biennial', notes: 'Data estimada pela regra dos ligeiros. Confirma no último certificado de inspeção.', done: false });
+            S.reminders.push({ id: uid(), carId: target.id, type: 'inspecao', title: '', dueDate: insp, repeat: age >= yearlyFrom ? 'yearly' : 'biennial', notes: 'Data estimada pela regra dos ligeiros' + (target.firstRegNoDay ? ' (sem o dia da matrícula, foi usado o dia 1)' : '') + '. Confirma no último certificado de inspeção.', done: false });
           }
           const iuc = isEV(target) ? null : U.nextIUC(target.firstReg); // 100% elétricos estão isentos de IUC
           if (iuc) S.reminders.push({ id: uid(), carId: target.id, type: 'iuc', title: '', dueDate: iuc, repeat: 'yearly', notes: 'O IUC paga-se durante o mês de aniversário da matrícula (Portal das Finanças).', done: false });
@@ -2141,7 +2161,8 @@ function recapData(year) {
 
 function recapBanner() {
   const y = recapYear();
-  if (!y || S.settings.recapHidden === y || !recapData(y)) return '';
+  // Some depois de o recap ser visto (ou escondido); continua disponível no Perfil
+  if (!y || S.settings.recapHidden === y || S.settings.recapSeen === y || !recapData(y)) return '';
   return `<div class="card recap-banner">
     <button class="recap-open" data-action="recap">
       <span class="recap-badge">${y}</span>
@@ -2157,6 +2178,7 @@ const MESES_NOME = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 
 function recapSheet(year = recapYear() || new Date().getFullYear()) {
   const r = recapData(year);
   if (!r) { toast(`Ainda não tens registos de ${year}`); return; }
+  if (S.settings.recapSeen !== year) { S.settings.recapSeen = year; save(S); render(); }
   const slide = (cls, inner) => `<section class="recap-card ${cls}">${inner}</section>`;
   const big = (v, unit = '') => `<div class="recap-big">${v}${unit ? `<span>${unit}</span>` : ''}</div>`;
   const slides = [

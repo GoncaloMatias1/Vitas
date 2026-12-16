@@ -384,6 +384,8 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .row input::placeholder, .row textarea::placeholder { color: var(--muted); opacity: 0.55; }
 .row select { -webkit-appearance: none; appearance: none; direction: rtl; }
 .row input[type="date"] { -webkit-appearance: none; appearance: none; display: flex; justify-content: flex-end; }
+.row input[type="month"] { -webkit-appearance: none; appearance: none; display: flex; justify-content: flex-end; min-height: 1.4em; }
+.row input[type="month"]::-webkit-date-and-time-value { text-align: right; }
 .row input[type="date"]::-webkit-date-and-time-value { text-align: right; }
 .row.block { padding: 10px 14px; }
 .row textarea { width: 100%; border: 0; background: transparent; outline: 0; resize: none; font-size: 16px; }
