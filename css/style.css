@@ -452,15 +452,25 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
 /* ---------- Separador Carro ---------- */
 .car-hero { display: flex; align-items: center; gap: 16px; container: hero / inline-size; }
-.hero-facts { display: none; }
+.car-hero:has(.hero-facts) { flex-wrap: wrap; row-gap: 14px; }
+/* iPhone: ficha numa linha por baixo, com 3 itens */
+.hero-facts {
+  flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+  padding-top: 12px; border-top: 0.5px solid var(--sep);
+}
+.hero-facts div { min-width: 0; }
+.hero-facts small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
+.hero-facts b { display: block; font-size: 15px; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-facts div:nth-child(n+4) { display: none; }
 @container hero (min-width: 500px) {
   .car-hero .car-hero-img { width: 96px; height: 96px; border-radius: 22px; }
   .car-hero .car-hero-pic { border-radius: 22px; }
+  .car-hero:has(.hero-facts) { flex-wrap: nowrap; }
   .hero-facts {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px;
-    margin-left: auto; padding-left: 20px; border-left: 0.5px solid var(--sep);
+    gap: 10px 18px; margin-left: auto; padding: 0 0 0 20px; border-top: 0; border-left: 0.5px solid var(--sep);
     flex: 1 1 auto; max-width: 440px; align-self: center;
   }
+  .hero-facts div:nth-child(n+4) { display: block; }
   .car-hero .car-hero-main { flex: none; max-width: 48%; }
   .hero-facts div { min-width: 0; }
   .hero-facts small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
