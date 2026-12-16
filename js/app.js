@@ -156,20 +156,32 @@ function plateNeedsDate(c) {
   return /^[0-9]{4}[A-Z]{2}$/.test(raw) || /^[0-9]{2}[A-Z]{2}[0-9]{2}$/.test(raw);
 }
 
-// Ficha rápida ao lado do carro (só aparece quando o cartão é largo, ex.: iPad)
+// Ficha rápida do carro: só entra o que o dono preencheu, pela ordem de interesse.
+// iPhone: faixa ao estilo da App Store (rótulo, valor grande, unidade) que desliza
+// se houver mais de 3. iPad: grelha ao lado da foto.
+const FUEL_SHORT = { 'Gasolina 95': ['Gasolina', '95'], 'Gasolina 98': ['Gasolina', '98'], 'Híbrido plug-in': ['Plug-in', 'híbrido'], 'Elétrico': ['Elétrico', ''] };
 function heroFacts(c) {
+  const num = (v, d = 0) => U.num(v, d);
+  const fuel = FUEL_SHORT[c.fuel] || [c.fuel, ''];
+  const drive = { fwd: ['Dianteira', ''], rwd: ['Traseira', ''], awd: ['4x4', 'integral'] }[c.drive];
   const f = [
-    ['Energia', c.fuel],
-    ['Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''],
-    ['Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''],
-    ['Caixa', c.gearbox ? GEARBOX[c.gearbox] : ''],
-    ['Tração', c.drive ? DRIVE[c.drive] : ''],
-    ['Bateria', c.battery && usesElec(c) ? `${U.num(c.battery, 1)} kWh` : ''],
-    ['Lugares', c.seats || ''],
-    ['Cor', c.color || '']
-  ].filter(([, v]) => v).slice(0, 6);
+    ['Potência', c.hp && num(c.hp), 'cv'],
+    ['Binário', c.torque && num(c.torque), 'Nm'],
+    ['Energia', c.fuel && fuel[0], fuel[1]],
+    ['Cilindrada', c.cc && num(c.cc), 'cm³'],
+    ['Caixa', c.gearbox && GEARBOX[c.gearbox], ''],
+    ['Tração', drive && drive[0], drive?.[1] || ''],
+    ['Bateria', c.battery && usesElec(c) && num(c.battery, 1), 'kWh'],
+    ['Autonomia', c.range && usesElec(c) && num(c.range), 'km'],
+    ['Peso', c.weight && num(c.weight), 'kg'],
+    ['Lugares', c.seats && num(c.seats), ''],
+    ['Portas', c.doors && num(c.doors), ''],
+    ['Norma', c.euro && c.euro, ''],
+    ['Cor', c.color && c.color, '']
+  ].filter(([, v]) => v);
   if (!f.length) return '';
-  return `<div class="hero-facts">${f.map(([k, v]) => `<div><small>${k}</small><b>${U.esc(v)}</b></div>`).join('')}</div>`;
+  return `<div class="hero-facts ${f.length > 3 ? 'many' : ''}" style="--n:${Math.min(f.length, 3)}">${f.map(([k, v, u], i) =>
+    `<div class="${i >= 9 ? 'extra' : ''}"><small>${k}</small><b>${U.esc(v)}${u ? `<em> ${U.esc(u)}</em>` : ''}</b>${u ? `<i>${U.esc(u)}</i>` : '<i>&nbsp;</i>'}</div>`).join('')}</div>`;
 }
 
 function plate(p, firstReg) {
@@ -257,7 +269,54 @@ function hydrateCharts() {
     el.scrollLeft = el.scrollWidth;
   });
 }
-window.addEventListener('resize', () => hydrateCharts());
+let resizeT;
+window.addEventListener('resize', () => {
+  hydrateCharts();
+  clearTimeout(resizeT);
+  resizeT = setTimeout(balanceSplit, 120);
+});
+
+// ---------- Duas colunas equilibradas (iPad na horizontal e computador) ----------
+// Os blocos da página (título de secção + cartão) são repartidos pelas duas
+// colunas mantendo a ordem de leitura: a coluna da esquerda fica com os
+// primeiros, a da direita com os restantes, escolhendo o corte que deixa as
+// duas com alturas mais parecidas.
+const SPLIT_GAP = 12;
+function balanceSplit() {
+  const split = document.querySelector('#main .split');
+  if (!split) return;
+  const panes = split.querySelectorAll(':scope > .pane');
+  if (panes.length !== 2) return;
+  const [L, R] = panes;
+  // Junta tudo pela ordem original (esquerda e depois direita)
+  const nodes = [...L.children, ...R.children];
+  const blocks = [];
+  for (const el of nodes) {
+    const last = blocks[blocks.length - 1];
+    if (last && last.open) { last.els.push(el); last.open = false; continue; }
+    const isHead = el.matches('h4.section, button.section');
+    blocks.push({ els: [el], open: isHead });
+  }
+  if (getComputedStyle(split).display !== 'grid') {
+    // Uma coluna: repõe a ordem original
+    nodes.forEach((el) => L.appendChild(el));
+    return;
+  }
+  const h = blocks.map((b) => {
+    const a = b.els[0].getBoundingClientRect();
+    const z = b.els[b.els.length - 1].getBoundingClientRect();
+    return Math.max(0, z.bottom - a.top);
+  });
+  const total = h.reduce((x, y) => x + y, 0) + SPLIT_GAP * Math.max(0, h.length - 1);
+  let best = 1, bestDiff = Infinity, acc = 0;
+  for (let k = 1; k < blocks.length; k++) {
+    acc += h[k - 1] + (k > 1 ? SPLIT_GAP : 0);
+    const right = total - acc - SPLIT_GAP;
+    const diff = Math.max(acc, right);
+    if (diff < bestDiff - 1) { bestDiff = diff; best = k; }
+  }
+  blocks.forEach((b, i) => b.els.forEach((el) => (i < best ? L : R).appendChild(el)));
+}
 
 // Barras (uma por mês ou por atesto). data: [{label, parts:[{v,color}]}]
 // Cada parte com valor tem sempre altura mínima, para nunca desaparecer ao
@@ -463,6 +522,7 @@ function viewCar(c) {
     kv('Autonomia', c.range && usesElec(c) ? `${U.num(c.range, 0)} km` : ''),
     kv('Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''),
     kv('Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''),
+    kv('Binário', c.torque ? `${U.num(c.torque, 0)} Nm` : ''),
     kv('Caixa', GEARBOX[c.gearbox] && c.gearbox ? GEARBOX[c.gearbox] : ''),
     kv('Tração', DRIVE[c.drive] && c.drive ? DRIVE[c.drive] : ''),
     kv('Portas', c.doors),
@@ -853,7 +913,7 @@ function viewProfile() {
     return `<button class="item" data-action="select-car" data-id="${c.id}">
         ${carImg(c, 'car-thumb')}
         <span class="item-main"><b>${U.esc(carName(c))}</b>
-          <small>${U.esc([c.brand, c.model, c.year].filter(Boolean).join(' · ') || '—')}</small></span>
+          <small>${U.esc([c.version, c.plate, c.year].filter(Boolean).join(' · ') || '—')}</small></span>
         ${active ? `<span class="check">${icon('check')}</span>` : ''}
       </button>`;
   }).join('');
@@ -888,7 +948,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 2.0.7</p>`;
+  <p class="foot">Vitas 2.1</p>`;
   return split(a, b);
 }
 
@@ -979,6 +1039,7 @@ function render() {
   else main.innerHTML = viewProfile();
   renderTabbar();
   hydrateCharts();
+  balanceSplit();
 }
 
 // ------------------------------------------------------------------
@@ -1196,6 +1257,7 @@ function carForm(existing) {
         `<div class="only-fuel">${row('Depósito (L)', dec('tank', c.tank, 'Opcional'))}</div>` +
         `<div class="only-elec">${row('Bateria (kWh)', dec('battery', c.battery, 'Opcional'))}${row('Autonomia (km)', intIn('range', c.range, 'Opcional'))}</div>` +
         row('Potência (cavalos)', intIn('hp', c.hp, 'Opcional')) +
+        row('Binário (Nm)', intIn('torque', c.torque, 'Opcional')) +
         row('Cilindrada (cm³)', intIn('cc', c.cc, 'Opcional')) +
         row('Caixa', select('gearbox', GEARBOX, c.gearbox || '')) +
         row('Tração', select('drive', DRIVE, c.drive || '')) +
@@ -1244,7 +1306,7 @@ function carForm(existing) {
       const data = {
         name: existing?.name || '', brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
         plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
-        fuel: d.fuel, tank: n(d.tank), battery: n(d.battery), range: n(d.range), cc: n(d.cc), hp: n(d.hp), initialKm: n(d.initialKm),
+        fuel: d.fuel, tank: n(d.tank), battery: n(d.battery), range: n(d.range), cc: n(d.cc), hp: n(d.hp), torque: n(d.torque), initialKm: n(d.initialKm),
         ...firstRegFrom(d), vin: d.vin.trim().toUpperCase(), category: d.category,
         gearbox: d.gearbox, drive: d.drive, doors: n(d.doors), seats: n(d.seats), weight: n(d.weight),
         tyres: d.tyres.trim(), oil: d.oil.trim().toUpperCase(), co2: n(d.co2), euro: d.euro.trim(),
@@ -1824,6 +1886,7 @@ function buildShared(c) {
   if (sh.specs) {
     d.specs = Object.fromEntries(Object.entries({
       'Potência': c.hp ? `${U.num(c.hp, 0)} cv` : '',
+      'Binário': c.torque ? `${U.num(c.torque, 0)} Nm` : '',
       'Cilindrada': c.cc ? `${U.num(c.cc, 0)} cm³` : '',
       'Caixa': c.gearbox ? GEARBOX[c.gearbox] : '',
       'Tração': c.drive ? DRIVE[c.drive] : '',
