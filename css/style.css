@@ -478,15 +478,30 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .hero-facts b em { display: none; }
 .hero-facts i { display: block; font-style: normal; color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 1px; }
 
-/* iPhone: cartão centrado (foto, nome, matrícula e por baixo a ficha) */
+/* iPhone: a foto é a capa do cartão, de ponta a ponta; por baixo o nome à
+   esquerda e a matrícula à direita, e depois a ficha */
 @media (max-width: 699px) {
-  #main .car-hero:not(.mini) { flex-direction: column; text-align: center; gap: 12px; padding-top: 20px; }
-  #main .car-hero:not(.mini) .car-hero-img { width: 104px; height: 104px; border-radius: 24px; }
-  #main .car-hero:not(.mini) .car-hero-pic { border-radius: 24px; }
-  #main .car-hero:not(.mini) .car-hero-main { align-items: center; gap: 6px; }
-  #main .car-hero:not(.mini) .car-hero-main h2 { font-size: 24px; }
-  #main .car-hero:has(.hero-facts:not(.none)) { padding-bottom: 18px; }
-  #main .car-hero .hero-facts { align-self: stretch; }
+  #main .car-hero:not(.mini) {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden;
+  }
+  #main .car-hero:not(.mini) .car-hero-pic { display: block; width: 100%; border-radius: 0; }
+  #main .car-hero:not(.mini) .car-hero-img {
+    width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; box-shadow: none;
+  }
+  #main .car-hero:not(.mini) .car-hero-pic .cam { right: 12px; bottom: 12px; width: 34px; height: 34px; border: 0; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  #main .car-hero:not(.mini) .car-hero-pic .cam .ico { width: 17px; height: 17px; }
+  #main .car-hero:not(.mini) .car-hero-main {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px;
+    align-items: center; padding: 14px 16px 16px;
+  }
+  #main .car-hero:not(.mini) .car-hero-main h2 { grid-column: 1; font-size: 22px; }
+  #main .car-hero:not(.mini) .car-hero-main > small { grid-column: 1; }
+  #main .car-hero:not(.mini) .car-hero-main .plate { grid-column: 2; grid-row: 1 / span 2; align-self: center; height: 26px; font-size: 14px; }
+  #main .car-hero:not(.mini) .car-hero-main .plate b { font-size: 11px; padding: 0 6px; }
+  #main .car-hero:not(.mini) .car-hero-main .plate .plate-date b { font-size: 8.5px; padding: 0; }
+  #main .car-hero:not(.mini) .car-hero-main .plate .plate-date { font-size: 8.5px; }
+  #main .car-hero:not(.mini) .plate-hint { grid-column: 1 / -1; margin-top: 6px; }
+  #main .car-hero:not(.mini) .hero-facts { margin: -2px 10px 16px; }
 }
 
 /* iPad: grelha ao lado da foto */
