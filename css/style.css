@@ -601,7 +601,7 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* ---------- Elétricos e híbridos plug-in ---------- */
 form[data-energy="fuel"] .only-elec, form[data-energy="elec"] .only-fuel { display: none; }
 form[data-mode="date"] .only-km, form[data-mode="km"] .only-date { display: none; }
-.group .only-fuel > .row::before, .group .only-elec > .row::before, .group > div + .row::before {
+.group .only-fuel > .row::before, .group .only-elec > .row::before, .group .only-disc > .row::before, .group > div + .row::before {
   content: ""; position: absolute; top: 0; left: 14px; right: 0; height: 0.5px; background: var(--sep);
 }
 .seg-top { margin: 0; }
@@ -839,3 +839,7 @@ a.item { color: inherit; text-decoration: none; }
 .news-row > span:not(.tile) { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .news-row b { font-size: 15px; }
 .news-row small { color: var(--muted); font-size: 13px; line-height: 1.35; white-space: normal; }
+
+/* ---------- Descontos nos abastecimentos ---------- */
+[data-disc="none"] .only-disc { display: none; }
+.item-main small.disc { color: var(--green); font-weight: 600; }

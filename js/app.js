@@ -294,8 +294,8 @@ function plateNeedsDate(c) {
 // Ficha rápida do carro: só entra o que o dono preencheu, pela ordem de interesse.
 // iPhone: faixa ao estilo da App Store (rótulo, valor grande, unidade) que desliza
 // se houver mais de 3. iPad: grelha ao lado da foto.
-const FUEL_SHORT = { 'Gasolina 95': ['Gasolina', '95'], 'Gasolina 98': ['Gasolina', '98'], 'Híbrido plug-in': ['Plug-in', 'híbrido'], 'Elétrico': ['Elétrico', ''] };
-const FACT_KEYS = { hp: 'Potência', torque: 'Binário', fuel: 'Energia', cc: 'Cilindrada', gearbox: 'Caixa', drive: 'Tração', battery: 'Bateria', range: 'Autonomia', weight: 'Peso', seats: 'Lugares', doors: 'Portas', euro: 'Norma Euro', color: 'Cor' };
+const FUEL_SHORT = { 'Gasolina 95': ['Gasolina', '95'], 'Gasolina 98': ['Gasolina', '98'], 'Híbrido plug-in': ['Plug-in', 'híbrido'], 'Elétrico': ['Eletricidade', ''] };
+const FACT_KEYS = { hp: 'Potência', torque: 'Binário', fuel: 'Combustível', cc: 'Cilindrada', gearbox: 'Caixa', drive: 'Tração', battery: 'Bateria', range: 'Autonomia', weight: 'Peso', seats: 'Lugares', doors: 'Portas', euro: 'Norma Euro', color: 'Cor' };
 const FACTS_PHONE = 4;
 function factsOf(c) {
   const num = (v, d = 0) => U.num(v, d);
@@ -316,7 +316,8 @@ function factsOf(c) {
     euro: [c.euro && c.euro, ''],
     color: [c.color && c.color, '']
   };
-  return Object.keys(FACT_KEYS).filter((k) => v[k][0]).map((k) => ({ k, label: k === 'euro' ? 'Norma' : FACT_KEYS[k], v: v[k][0], u: v[k][1] }));
+  const lab = (k) => (k === 'euro' ? 'Norma' : k === 'fuel' && usesElec(c) ? 'Energia' : FACT_KEYS[k]);
+  return Object.keys(FACT_KEYS).filter((k) => v[k][0]).map((k) => ({ k, label: lab(k), v: v[k][0], u: v[k][1] }));
 }
 // O que aparece no iPhone: o que o dono escolheu (até 4) ou, por omissão, os 4 primeiros
 function chosenFacts(c) {
@@ -666,7 +667,7 @@ function viewCar(c) {
     kv('Versão', U.esc(c.version)),
     kv('Ano', c.year ? U.esc(c.year) : ''),
     kv('1.ª matrícula', c.firstReg ? (c.firstRegNoDay ? `${MESES_NOME[+c.firstReg.slice(5, 7) - 1]} de ${c.firstReg.slice(0, 4)}` : U.dateLong(c.firstReg)) : ''),
-    kv(isEV(c) ? 'Energia' : 'Combustível', U.esc(c.fuel)),
+    kv(usesElec(c) ? 'Energia' : 'Combustível', U.esc(isEV(c) ? 'Eletricidade' : c.fuel)),
     kv('Depósito', c.tank && usesFuel(c) ? `${U.num(c.tank, 0)} L` : ''),
     kv('Bateria', c.battery && usesElec(c) ? `${U.num(c.battery, 1)} kWh` : ''),
     kv('Autonomia', c.range && usesElec(c) ? `${U.num(c.range, 0)} km` : ''),
@@ -909,7 +910,7 @@ function viewFuel(c) {
   ${priceCard(list, elec)}
   ${forecastCard(c)}
   ${elec ? '' : stationsCard(list)}
-  ${monthlyCard(c, ['fuel', 'elec'], 'Gasto mensal em energia')}`;
+  ${monthlyCard(c, ['fuel', 'elec'], `Gasto mensal em ${isEV(c) ? 'eletricidade' : usesElec(c) ? 'combustível e eletricidade' : 'combustível'}`)}`;
   return split(a, rows);
 }
 
@@ -978,6 +979,7 @@ function energyRow(f, st) {
       <b>${U.esc(f.station || 'Abastecimento')}</b>
       <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ''}${f.missed ? ' · anterior em falta' : ''}</small>
       <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L${/aditivad/i.test(f.fuelType || '') ? ' · aditivado' : ''}</small>
+      ${f.discount ? `<small class="disc">−${U.eur(f.discount)} ${f.discWhere === 'cartao' ? 'em cartão' : 'de desconto'}</small>` : ''}
     </span>
     <span class="item-side">
       <b>${U.eur(f.total)}</b>
@@ -1179,7 +1181,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.0.3</p>`;
+  <p class="foot">Vitas 3.0.4</p>`;
   return split(a, b);
 }
 
@@ -1557,7 +1559,7 @@ function carForm(existing) {
         'Os quilómetros atualizam-se sozinhos sempre que registas um abastecimento, carregamento ou manutenção. A 1.ª matrícula (está no DUA) serve para calcular a inspeção e o mês do IUC, e para mostrar o ano e o mês na faixa amarela da matrícula. Se não souberes o dia, basta o mês.', 'Identificação'
       ) +
       group(
-        row('Energia', select('fuel', objFrom(CAR_ENERGY), c.fuel || 'Gasóleo')) +
+        row('Combustível', select('fuel', objFrom(CAR_ENERGY), c.fuel || 'Gasóleo')) +
         `<div class="only-fuel">${row('Depósito (L)', dec('tank', c.tank, 'Opcional'))}</div>` +
         `<div class="only-elec">${row('Bateria (kWh)', dec('battery', c.battery, 'Opcional'))}${row('Autonomia (km)', intIn('range', c.range, 'Opcional'))}</div>` +
         row('Potência (cavalos)', intIn('hp', c.hp, 'Opcional')) +
@@ -1693,9 +1695,14 @@ function fuelForm(existing) {
       group(
         row('Litros', dec('liters', f.liters, '0,00')) +
         row('Preço/litro (€)', dec('pricePerL', price, '0,000')) +
-        row('Total (€)', dec('total', f.total, '0,00')),
-        'Preenche dois valores e o terceiro é calculado sozinho.'
+        row('Total (€)', dec('total', f.paid ?? f.total, '0,00')),
+        'Preenche dois valores e o terceiro é calculado sozinho. O total é o da bomba, antes de descontos.'
       ) +
+      `<div data-disc="${f.discType || 'none'}">${group(
+        row('Desconto', select('discType', { none: 'Sem desconto', perL: 'Por litro (€/L)', fixed: 'Valor (€)' }, f.discType || 'none')) +
+        `<div class="only-disc">${row('Valor', dec('discValue', f.discValue, '0,00'))}${row('Onde', select('discWhere', { talao: 'No preço a pagar', cartao: 'Em cartão (ex.: Continente)' }, f.discWhere || 'cartao'))}</div>`,
+        'Ex.: Galp + Continente, 0,25 €/L para o cartão. O desconto entra no custo real do carro.', 'Desconto / parceria'
+      )}</div>` +
       group(
         row('Atestei (encheu até cima)', toggle('full', isNew ? true : f.full)) +
         row('Combustível', select('fuelType', objFrom(FUEL_TYPES), fuelType)),
@@ -1716,7 +1723,7 @@ function fuelForm(existing) {
       form.elements.pricePerL.addEventListener('input', () => { form.elements.pricePerL.dataset.touched = '1'; });
       // Preço sugerido: o último pago neste posto (com este combustível), senão o último pago
       const suggest = () => {
-        if (!isNew || form.elements.pricePerL.dataset.touched) return;
+        if (!isNew || form.elements.pricePerL.dataset.touched || document.activeElement === form.elements.pricePerL) return;
         const st = form.elements.station.value.trim().toLowerCase();
         const ft = form.elements.fuelType.value;
         const here = st && S.fuel.filter((x) => x.kind !== 'elec' && x.pricePerL && (x.station || '').trim().toLowerCase() === st)
@@ -1729,7 +1736,22 @@ function fuelForm(existing) {
         delete form.elements.pricePerL.dataset.touched;
       };
       form.elements.fuelType.addEventListener('change', suggest);
-      form.elements.station.addEventListener('change', suggest);
+      // (depois do foco mudar: se já estás a escrever o preço, não mexe)
+      form.elements.station.addEventListener('change', () => setTimeout(suggest, 0));
+      // Desconto: mostra o valor só quando há desconto e repete o último usado neste posto
+      const discBox = form.querySelector('[data-disc]');
+      const disc = () => { discBox.dataset.disc = form.elements.discType.value; };
+      form.elements.discType.addEventListener('change', disc);
+      form.elements.station.addEventListener('change', () => {
+        if (!isNew || form.elements.discType.dataset.touched) return;
+        const st = form.elements.station.value.trim().toLowerCase();
+        const last = st && S.fuel.filter((x) => x.kind !== 'elec' && (x.station || '').trim().toLowerCase() === st).sort((a, b) => b.date.localeCompare(a.date))[0];
+        if (!last) return;
+        form.elements.discType.value = last.discType || 'none';
+        if (last.discType && last.discType !== 'none') { form.elements.discValue.value = String(last.discValue).replace('.', ','); form.elements.discWhere.value = last.discWhere || 'cartao'; }
+        disc();
+      });
+      form.elements.discType.addEventListener('input', () => { form.elements.discType.dataset.touched = '1'; });
       F.forEach((n) => form.elements[n].addEventListener('input', () => {
         order = [n, ...order.filter((x) => x !== n)].slice(0, 2);
         if (order.length < 2) return;
@@ -1749,8 +1771,13 @@ function fuelForm(existing) {
       if (t == null && p != null) t = +(l * p).toFixed(2);
       if (t == null) return invalid(form, 'total', 'Indica o total pago');
       if (c.tank && l > c.tank * 1.05 && !confirm(`Meteste ${U.num(l, 2)} L, mas o depósito leva ${U.num(c.tank, 0)} L. Guardar na mesma?`)) return false;
+      // Desconto: o "total" guardado é o custo real (bomba − desconto); "paid" é o da bomba
+      const dv = U.parseNum(d.discValue);
+      const discount = d.discType === 'perL' && dv ? +(dv * l).toFixed(2) : d.discType === 'fixed' && dv ? dv : 0;
+      if (discount >= t && discount > 0) return invalid(form, 'discValue', 'O desconto não pode ser maior do que o total');
       const data = {
-        date: d.date, km: kmv, liters: l, pricePerL: p ?? +(t / l).toFixed(3), total: t,
+        date: d.date, km: kmv, liters: l, pricePerL: p ?? +(t / l).toFixed(3), total: +(t - discount).toFixed(2), paid: discount ? t : null,
+        discount: discount || null, discType: discount ? d.discType : null, discValue: discount ? dv : null, discWhere: discount ? d.discWhere : null,
         station: d.station.trim(), full: form.elements.full.checked, missed: form.elements.missed.checked,
         fuelType: d.fuelType, notes: d.notes.trim()
       };
@@ -2484,7 +2511,7 @@ function printReport(c, o) {
   const kms = [...fuelOf(c.id), ...maint].map((x) => +x.km).filter(Boolean);
   const spec = [
     ['Matrícula', c.plate], ['1.ª matrícula', c.firstReg ? `${MESES_NOME[+c.firstReg.slice(5, 7) - 1]} de ${c.firstReg.slice(0, 4)}` : ''],
-    ['Ano', c.year], ['Versão', c.version], ['Quilómetros', currentKm(c) ? U.km(currentKm(c)) : ''], ['Energia', c.fuel],
+    ['Ano', c.year], ['Versão', c.version], ['Quilómetros', currentKm(c) ? U.km(currentKm(c)) : ''], [usesElec(c) ? 'Energia' : 'Combustível', isEV(c) ? 'Eletricidade' : c.fuel],
     ['Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''], ['Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''], ['Binário', c.torque ? `${U.num(c.torque, 0)} Nm` : ''],
     ['Caixa', c.gearbox ? GEARBOX[c.gearbox] : ''], ['Tração', c.drive ? DRIVE[c.drive] : ''], ['Cor', c.color], ['Lugares', c.seats],
     ['Norma Euro', c.euro], ['N.º de quadro', o.vin ? c.vin : '']
@@ -2789,10 +2816,10 @@ function renderFriendCars(f, cars, still = false) {
           ${plate(d.plate, /^\d{4}-\d{2}$/.test(d.plateDate || '') ? `${d.plateDate}-01` : null)}</div>
       </div>
       <div class="kvs flat">
-        ${kv('Energia', U.esc(d.fuel))}
+        ${kv(/Elétrico|plug-in/i.test(d.fuel || '') ? 'Energia' : 'Combustível', U.esc(d.fuel === 'Elétrico' ? 'Eletricidade' : d.fuel))}
         ${d.km ? kv('Quilómetros', U.km(d.km)) : ''}
         ${cons ? kv('Consumo médio', cons) : ''}
-        ${d.costs ? kv('Gasto (energia + manutenção)', U.eur(d.costs.energy + d.costs.maint)) : ''}
+        ${d.costs ? kv('Gasto (combustível + manutenção)', U.eur(d.costs.energy + d.costs.maint)) : ''}
         ${d.costs?.perKm ? kv('Custo por km', U.num(d.costs.perKm, 2) + ' €/km') : ''}
         ${d.specs && typeof d.specs === 'object' ? Object.entries(d.specs).slice(0, 20).map(([k, v]) => kv(U.esc(k), U.esc(v))).join('') : ''}
       </div>
@@ -3111,7 +3138,7 @@ async function exportCSV() {
     for (const f of fuelOf(c.id)) {
       const el = f.kind === 'elec';
       rows.push([el ? 'Carregamento' : 'Abastecimento', ...base, f.date, f.km ?? '', el ? CHARGE_TYPES[f.chargeType] || '' : f.fuelType || '',
-        f.station || '', n(f.liters), el ? 'kWh' : 'L', n(f.pricePerL, 3), n(f.total), [f.full ? 'cheio' : el ? '' : 'parcial', f.notes].filter(Boolean).join(' · ')]);
+        f.station || '', n(f.liters), el ? 'kWh' : 'L', n(f.pricePerL, 3), n(f.total), [f.full ? 'cheio' : el ? '' : 'parcial', f.discount ? `desconto ${n(f.discount)} € ${f.discWhere === 'cartao' ? 'em cartão' : 'no preço'} (bomba ${n(f.paid)} €)` : '', f.notes].filter(Boolean).join(' · ')]);
     }
     for (const m of maintOf(c.id))
       rows.push(['Manutenção', ...base, m.date, m.km ?? '', MAINT_CATS[m.category]?.label || '', [m.desc, m.shop].filter(Boolean).join(' · '), '', '', '', n(m.cost), m.notes || '']);
