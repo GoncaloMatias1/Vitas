@@ -20,6 +20,7 @@ const P = {
   share: '<path d="M12 3v12M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
   download: '<path d="M12 3v12M8 11l4 4 4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  belt: '<path fill="none" d="M7.21 5.81L3.21 16.62A3.4 3.4 0 0 0 8.52 20.45L17.52 13.25A6.6 6.6 0 1 0 7.21 5.81Z"/><circle cx="13.4" cy="8.1" r="4" stroke-width="1.8" stroke-dasharray="1 1.1"/><circle cx="13.4" cy="8.1" r="1.5" fill="currentColor" stroke="none"/><circle cx="6.4" cy="17.8" r="1.4" fill="currentColor" stroke="none"/>',
   tire: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21M3 12h5.5M15.5 12H21"/>',
   drop: '<path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z"/>',
   disc: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 6.5A8.5 8.5 0 0 1 17.5 5.6"/>',

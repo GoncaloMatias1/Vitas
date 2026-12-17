@@ -76,7 +76,7 @@ const REM_TYPES = {
   oleo: { label: 'Mudança de óleo', icon: 'drop', color: '#FF9F0A' },
   pneus: { label: 'Pneus', icon: 'tire', color: '#5856D6' },
   pressao: { label: 'Pressão dos pneus', icon: 'gauge', color: '#30B0C7' },
-  correia: { label: 'Correia de distribuição', icon: 'gear', color: '#8E8E93' },
+  correia: { label: 'Correia de distribuição', icon: 'belt', color: '#8E8E93' },
   outro: { label: 'Outro', icon: 'bell', color: '#FF2D55' }
 };
 // Intervalos habituais: o que vier primeiro (km ou tempo)
@@ -1179,7 +1179,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.0.2</p>`;
+  <p class="foot">Vitas 3.0.3</p>`;
   return split(a, b);
 }
 
