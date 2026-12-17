@@ -1324,7 +1324,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.2</p>`;
+  <p class="foot">Vitas 3.2.1</p>`;
   return split(a, b);
 }
 
@@ -3455,6 +3455,7 @@ const actions = {
 // vibração, mas um interruptor nativo (<input switch>) vibra ao ser ativado,
 // por isso "carrega-se" num invisível. Em iOS mais antigo simplesmente não faz nada.
 // ------------------------------------------------------------------
+let hapEl = null;
 function haptic(kind = 'light') {
   if (S.settings.haptics === false) return;
   try {
@@ -3463,16 +3464,15 @@ function haptic(kind = 'light') {
       return;
     }
     const tap = () => {
-      const l = document.createElement('label');
-      l.ariaHidden = 'true';
-      l.style.display = 'none';
-      const i = document.createElement('input');
-      i.type = 'checkbox';
-      i.setAttribute('switch', '');
-      l.appendChild(i);
-      document.head.appendChild(l);
-      l.click();
-      l.remove();
+      if (!hapEl) {
+        hapEl = document.createElement('label');
+        hapEl.setAttribute('aria-hidden', 'true');
+        hapEl.dataset.haptic = '';
+        hapEl.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0.01;pointer-events:none;overflow:hidden;z-index:-1';
+        hapEl.innerHTML = '<input type="checkbox" switch tabindex="-1" style="width:1px;height:1px">';
+        document.body.appendChild(hapEl);
+      }
+      hapEl.click();
     };
     tap();
     if (kind === 'success' || kind === 'error') setTimeout(tap, 110);
@@ -3492,7 +3492,7 @@ document.addEventListener('click', (e) => {
   // botões dentro das folhas (escolhas, + fatura, etc.) e interruptores
   else if (e.target.closest('.sheet .row.pick, .sheet [data-inv-add], .chip, .seg button, .sheet .btn')) haptic();
 });
-document.addEventListener('change', (e) => { if (e.target.matches?.('input[type=checkbox]')) haptic(); });
+document.addEventListener('change', (e) => { if (e.isTrusted && e.target.matches?.('input[type=checkbox]') && !e.target.closest('[data-haptic]')) haptic(); });
 
 $('#backdrop').addEventListener('click', closeSheet);
 $('#carChip').addEventListener('click', () => { haptic(); if (S.cars.length > 1) carPicker(); else goto('car'); });

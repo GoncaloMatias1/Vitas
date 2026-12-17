@@ -105,12 +105,17 @@ export async function syncAll(S, uid) {
 export async function share(S, uid, carId, memberIds) {
   const data = norm(sliceOf(S, carId));
   data.car.updatedAt = data.car.updatedAt || Date.now();
-  const { error } = await sb().from('family_cars')
-    .upsert({ car_id: carId, owner_id: uid, data, updated_at: new Date().toISOString() });
+  // (sem "upsert": por segurança só se pode alterar os dados, nunca o dono)
+  const now = new Date().toISOString();
+  const { data: ex, error: e0 } = await sb().from('family_cars').select('car_id').eq('car_id', carId).maybeSingle();
+  if (e0) throw e0;
+  const { error } = ex
+    ? await sb().from('family_cars').update({ data, updated_at: now }).eq('car_id', carId)
+    : await sb().from('family_cars').insert({ car_id: carId, owner_id: uid, data, updated_at: now });
   if (error) throw error;
-  const now = await members(carId);
-  const add = memberIds.filter((id) => !now.includes(id));
-  const del = now.filter((id) => !memberIds.includes(id));
+  const cur = await members(carId);
+  const add = memberIds.filter((id) => !cur.includes(id));
+  const del = cur.filter((id) => !memberIds.includes(id));
   if (add.length) {
     const r = await sb().from('family_members').insert(add.map((user_id) => ({ car_id: carId, user_id })));
     if (r.error) throw r.error;
