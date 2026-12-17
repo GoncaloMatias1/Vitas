@@ -128,7 +128,7 @@ const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
 const activeReminders = () => S.reminders.filter((r) => !r.done && S.cars.some((c) => c.id === r.carId));
 // Lembretes por quilómetros: a data é só uma estimativa, pelos km que fazes por dia
 function kmPerDay(c) {
-  const pts = [...fuelOf(c.id), ...maintOf(c.id)].filter((x) => +x.km > 0 && x.date)
+  const pts = [...fuelOf(c.id), ...maintOf(c.id), ...odoOf(c.id)].filter((x) => +x.km > 0 && x.date)
     .map((x) => ({ d: U.fromISO(x.date).getTime(), km: +x.km }))
     .filter((p) => p.d > Date.now() - 400 * 86400000);
   if (pts.length < 2) return null;
@@ -190,9 +190,10 @@ function remStatus(r) {
 }
 // Quilómetros do carro: um só valor, que sobe sozinho com cada registo
 const bumpKm = (c, km) => { if (c && km != null && km > (+c.initialKm || 0)) c.initialKm = km; };
-const recordsKm = (c) => Math.max(0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0));
-const currentKm = (c) =>
-  Math.max(+c.initialKm || 0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0));
+// Leituras do conta-km registadas à parte (sem abastecimento nem manutenção)
+const odoOf = (id) => S.odo.filter((o) => o.carId === id);
+const recordsKm = (c) => Math.max(0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0), ...odoOf(c.id).map((o) => +o.km || 0));
+const currentKm = (c) => Math.max(+c.initialKm || 0, recordsKm(c));
 // Último preço pago, de preferência pelo mesmo combustível (o aditivado é mais caro)
 const lastPrice = (id, type) => {
   const sorted = liquidOf(id).sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km);
@@ -216,7 +217,7 @@ const sync = createSync({
     const ids = new Set(theirs.map((c) => c.id));
     const keep = (k) => S[k].filter((x) => ids.has(x.carId));
     S = { ...S, cars: [...arr(d.cars).filter((c) => !ids.has(c.id)), ...theirs], fuel: [...arr(d.fuel), ...keep('fuel')], maint: [...arr(d.maint), ...keep('maint')],
-      reminders: [...arr(d.reminders), ...keep('reminders')], expenses: [...arr(d.expenses), ...keep('expenses')], tomb: arr(d.tomb) };
+      reminders: [...arr(d.reminders), ...keep('reminders')], expenses: [...arr(d.expenses), ...keep('expenses')], odo: [...arr(d.odo), ...keep('odo')], tomb: arr(d.tomb) };
     scheduleFamily(500);
     if (!S.cars.some((c) => c.id === S.activeCarId)) S.activeCarId = S.cars[0]?.id || null;
     save(S);
@@ -243,7 +244,7 @@ function accountData(st) {
   const mine = new Set(st.cars.filter((c) => !isMemberCar(c)).map((c) => c.id));
   const theirs = new Set(st.cars.filter(isMemberCar).map((c) => c.id));
   const rec = (k) => st[k].filter((x) => !theirs.has(x.carId));
-  return { cars: st.cars.filter((c) => mine.has(c.id)), fuel: rec('fuel'), maint: rec('maint'), reminders: rec('reminders'), expenses: rec('expenses'), tomb: st.tomb.filter((t) => !theirs.has(t.car)) };
+  return { cars: st.cars.filter((c) => mine.has(c.id)), fuel: rec('fuel'), maint: rec('maint'), reminders: rec('reminders'), expenses: rec('expenses'), odo: rec('odo'), tomb: st.tomb.filter((t) => !theirs.has(t.car)) };
 }
 
 // Sincroniza os carros de família (de vez em quando e depois de cada alteração)
@@ -551,6 +552,50 @@ function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart">${out}</svg>`;
 }
 
+// Atualizar só os quilómetros (uma leitura do conta-km com data).
+// Conta para os km atuais, para o gráfico por mês e para os lembretes por km.
+function odoForm(c) {
+  if (!c) return;
+  const last = [...odoOf(c.id)].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  openSheet({
+    title: 'Atualizar quilómetros',
+    submit: 'Guardar',
+    body:
+      group(
+        row('Quilómetros', intIn('km', '', currentKm(c) ? String(currentKm(c)) : '0')) +
+        row('Data', date('date', U.todayISO())),
+        `Último valor conhecido: ${currentKm(c) ? U.km(currentKm(c)) : '—'}. Atualizar no fim de cada mês deixa o gráfico de km por mês exato. Não precisas de o fazer quando abasteces: os km do abastecimento já contam.`
+      ) +
+      (last.length ? `<p class="group-head">Últimas leituras</p><div class="group">${last.map((o) => `<div class="row"><span>${U.dateLong(o.date)}</span><span class="odo-r"><b>${U.km(o.km)}</b><button type="button" class="inv-x odo-x" data-odo-del="${o.id}" aria-label="Apagar">×</button></span></div>`).join('')}</div>` : ''),
+    onMount: (form) => form.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-odo-del]');
+      if (!b || !confirm('Apagar esta leitura?')) return;
+      drop('odo', b.dataset.odoDel);
+      b.closest('.row').remove();
+      save(S); sync.markDirty(); sharesDirty = true; render();
+      if (c.family) scheduleFamily();
+    }),
+    onSubmit: (d, form) => {
+      const km = U.parseNum(d.km);
+      if (!km || km <= 0) return invalid(form, 'km', 'Indica os km do conta-quilómetros');
+      if (!d.date) return invalid(form, 'date', 'Indica a data');
+      // tem de bater certo com os registos antes e depois desta data
+      const reads = [...fuelOf(c.id), ...maintOf(c.id), ...odoOf(c.id)].filter((x) => +x.km > 0 && x.date);
+      const before = Math.max(0, ...reads.filter((x) => x.date <= d.date).map((x) => +x.km));
+      const after = Math.min(Infinity, ...reads.filter((x) => x.date > d.date).map((x) => +x.km));
+      if (km < before && !confirm(`Nessa data já tinhas registado ${U.km(before)}. Guardar ${U.km(km)} na mesma?`)) return false;
+      if (km > after && !confirm(`Depois dessa data tens um registo com ${U.km(after)}, que é menos. Guardar na mesma?`)) return false;
+      // uma leitura por dia: substitui a do mesmo dia
+      const same = odoOf(c.id).find((o) => o.date === d.date);
+      if (same) same.km = km;
+      else S.odo.push({ id: uid(), carId: c.id, date: d.date, km });
+      bumpKm(c, km);
+      toast('Quilómetros atualizados');
+      commit();
+    }
+  });
+}
+
 // ------------------------------------------------------------------
 // Quilómetros por mês (separador Carro)
 // ------------------------------------------------------------------
@@ -558,7 +603,7 @@ function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
 // km feitos em cada mês. Entre duas leituras assume-se um ritmo constante.
 function kmByMonth(c) {
   const byDay = new Map();
-  for (const x of [...fuelOf(c.id), ...maintOf(c.id)]) {
+  for (const x of [...fuelOf(c.id), ...maintOf(c.id), ...odoOf(c.id)]) {
     if (!x.date || !(+x.km > 0)) continue;
     byDay.set(x.date, Math.max(byDay.get(x.date) || 0, +x.km));
   }
@@ -629,6 +674,7 @@ function kmSvg(data, W) {
 function kmCard(c) {
   const data = kmByMonth(c);
   if (data.length < 2) return '';
+  // (as leituras de km também contam: atualizar no fim do mês deixa esse mês exato)
   const full = data.filter((d) => !d.partial);
   const ref = full.length ? full : data;
   const best = ref.reduce((b, d) => (d.km > b.km ? d : b), ref[0]);
@@ -642,6 +688,7 @@ function kmCard(c) {
       <div><small>Média por mês</small><b>${U.km(Math.round(avg))}</b></div>
       <div><small>Em ${y}</small><b>${U.km(thisYear)}</b></div>
     </div>
+    <button class="btn small km-upd" data-action="odo" data-id="${c.id}">${icon('gauge')}Atualizar km</button>
   </div>`;
 }
 
@@ -818,7 +865,7 @@ function viewCar(c) {
       ${heroFacts(c)}
     </div>
     <div class="grid">
-      <div class="card stat"><small>Quilómetros</small><b>${kmNow ? U.km(kmNow) : '—'}</b></div>
+      <button class="card stat tap" data-action="odo" data-id="${c.id}"><small>Quilómetros ${icon('chevronRight', 'xs muted')}</small><b>${kmNow ? U.km(kmNow) : '—'}</b></button>
       <div class="card stat"><small>Consumo médio</small><b>${consumption}</b></div>
       <div class="card stat"><small>Gasto total</small><b>${U.eur(fuelT + maintT)}</b></div>
       <div class="card stat"><small>Custo por km</small><b>${perKm == null ? '—' : U.num(perKm, 2) + ' €/km'}</b></div>
@@ -1273,10 +1320,11 @@ function viewProfile() {
   <div class="card list">
     ${recapYear() ? `<button class="item" data-action="recap">${tile('calendar', '#FF2D55')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="haptics">${tile('bolt', '#FF9500')}<span class="item-main"><b>Vibração ao tocar</b><small>No iPhone precisa de iOS 18 ou mais recente</small></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.1</p>`;
+  <p class="foot">Vitas 3.2</p>`;
   return split(a, b);
 }
 
@@ -1405,7 +1453,7 @@ function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete 
     e.preventDefault();
     if (!sheetSubmit) return;
     const data = Object.fromEntries(new FormData(form));
-    if (sheetSubmit(data, form) !== false) closeSheet();
+    if (sheetSubmit(data, form) !== false) { haptic('success'); closeSheet(); }
   });
   if (onMount) onMount(form);
 }
@@ -1433,6 +1481,7 @@ const group = (inner, foot = '', head = '') =>
   `${head ? `<p class="group-head">${head}</p>` : ''}<div class="group">${inner}</div>${foot ? `<p class="group-foot">${foot}</p>` : ''}`;
 const objFrom = (arr) => Object.fromEntries(arr.map((x) => [x, x]));
 const invalid = (form, name, msg) => {
+  haptic('error');
   const el = form.elements[name];
   if (el) { el.closest('.row')?.classList.add('err'); el.focus(); }
   toast(msg);
@@ -1745,6 +1794,13 @@ function carForm(existing) {
         Object.assign(existing, data, { updatedAt: Date.now() });
         toast('Guardado');
       }
+      // Mudaste os km atuais à mão: fica também uma leitura de hoje (conta para o gráfico de km)
+      if (data.initialKm && data.initialKm > recordsKm(target)) {
+        const today = U.todayISO();
+        const same = S.odo.find((o) => o.carId === target.id && o.date === today);
+        if (same) same.km = data.initialKm;
+        else S.odo.push({ id: uid(), carId: target.id, date: today, km: data.initialKm });
+      }
       syncInsuranceReminder(target);
       commit();
     },
@@ -1753,13 +1809,13 @@ function carForm(existing) {
         // não é teu: só sais do carro de família (os registos continuam para os outros)
         if (!confirm(`Sair do carro de família “${carName(existing)}”? Deixas de o ver e de registar nele.`)) return;
         family.leave(existing.id, sync.state.user.id).catch(() => toast('Sem ligação: tenta mais tarde'));
-        for (const k of ['fuel', 'maint', 'reminders', 'expenses']) S[k] = S[k].filter((x) => x.carId !== existing.id);
+        for (const k of family.REC_KEYS) S[k] = S[k].filter((x) => x.carId !== existing.id);
         S.cars = S.cars.filter((x) => x.id !== existing.id);
       } else {
         if (!confirm(`Apagar “${carName(existing)}” e todos os registos dele?`)) return;
         if (existing.family) family.unshare(existing.id).catch(() => {});
         removeInvoices(maintOf(existing.id).flatMap((m) => (m.invoices || []).map((x) => x.path))).catch(() => {});
-        for (const k of ['fuel', 'maint', 'reminders', 'expenses']) drop(k, S[k].filter((x) => x.carId === existing.id).map((x) => x.id));
+        for (const k of family.REC_KEYS) drop(k, S[k].filter((x) => x.carId === existing.id).map((x) => x.id));
         drop('cars', existing.id);
       }
       if (S.activeCarId === existing.id) S.activeCarId = S.cars[0]?.id || null;
@@ -2603,7 +2659,7 @@ function printReport(c, o) {
   const insp = S.reminders.filter((r) => r.carId === c.id && r.type === 'inspecao' && r.done && r.doneAt).sort((a, b) => a.doneAt.localeCompare(b.doneAt));
   const stF = U.fuelStats(liquidOf(c.id));
   const stE = U.elecStats(elecOf(c.id), c.battery);
-  const kms = [...fuelOf(c.id), ...maint].map((x) => +x.km).filter(Boolean);
+  const kms = [...fuelOf(c.id), ...maint, ...odoOf(c.id)].map((x) => +x.km).filter(Boolean);
   const spec = [
     ['Matrícula', c.plate], ['1.ª matrícula', c.firstReg ? `${MESES_NOME[+c.firstReg.slice(5, 7) - 1]} de ${c.firstReg.slice(0, 4)}` : ''],
     ['Ano', c.year], ['Versão', c.version], ['Quilómetros', currentKm(c) ? U.km(currentKm(c)) : ''], [usesElec(c) ? 'Energia' : 'Combustível', isEV(c) ? 'Eletricidade' : c.fuel],
@@ -3237,6 +3293,8 @@ async function exportCSV() {
     }
     for (const m of maintOf(c.id))
       rows.push(['Manutenção', ...base, m.date, m.km ?? '', MAINT_CATS[m.category]?.label || '', [m.desc, m.shop].filter(Boolean).join(' · '), '', '', '', n(m.cost), m.notes || '']);
+    for (const o of odoOf(c.id))
+      rows.push(['Leitura de km', ...base, o.date, o.km, '', '', '', '', '', '', '']);
     for (const e of expOf(c.id))
       rows.push(['Outra despesa', ...base, e.date, '', EXP_CATS[e.category]?.label || '', e.desc || '', '', '', '', n(e.amount), e.notes || '']);
   }
@@ -3363,6 +3421,8 @@ const actions = {
   notif: () => enableNotifs(),
   export: () => exportBackup(),
   report: (el) => reportSheet(carById(el.dataset.id)),
+  odo: (el) => odoForm(carById(el.dataset.id) || car()),
+  haptics: () => { S.settings.haptics = S.settings.haptics === false; save(S); render(); haptic('success'); },
   'export-csv': () => exportCSV(),
   import: () => $('#importInput').click(),
   install: () => install(),
@@ -3389,20 +3449,55 @@ const actions = {
   }
 };
 
+// ------------------------------------------------------------------
+// Vibração ao tocar (haptics)
+// Android: navigator.vibrate. iPhone (iOS 18+): o Safari não tem API de
+// vibração, mas um interruptor nativo (<input switch>) vibra ao ser ativado,
+// por isso "carrega-se" num invisível. Em iOS mais antigo simplesmente não faz nada.
+// ------------------------------------------------------------------
+function haptic(kind = 'light') {
+  if (S.settings.haptics === false) return;
+  try {
+    if (!U.isIOS() && navigator.vibrate) {
+      navigator.vibrate(kind === 'success' ? [10, 60, 14] : kind === 'error' ? [30, 50, 30] : 8);
+      return;
+    }
+    const tap = () => {
+      const l = document.createElement('label');
+      l.ariaHidden = 'true';
+      l.style.display = 'none';
+      const i = document.createElement('input');
+      i.type = 'checkbox';
+      i.setAttribute('switch', '');
+      l.appendChild(i);
+      document.head.appendChild(l);
+      l.click();
+      l.remove();
+    };
+    tap();
+    if (kind === 'success' || kind === 'error') setTimeout(tap, 110);
+  } catch { /* sem vibração */ }
+}
+
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (el && actions[el.dataset.action]) {
     e.preventDefault();
+    haptic();
     actions[el.dataset.action](el);
     return;
   }
-  if (e.target.closest('[data-close]')) closeSheet();
-  if (e.target.closest('[data-delete]') && sheetDelete) sheetDelete();
+  if (e.target.closest('[data-close]')) { haptic(); closeSheet(); }
+  if (e.target.closest('[data-delete]') && sheetDelete) { haptic('error'); sheetDelete(); }
+  // botões dentro das folhas (escolhas, + fatura, etc.) e interruptores
+  else if (e.target.closest('.sheet .row.pick, .sheet [data-inv-add], .chip, .seg button, .sheet .btn')) haptic();
 });
+document.addEventListener('change', (e) => { if (e.target.matches?.('input[type=checkbox]')) haptic(); });
 
 $('#backdrop').addEventListener('click', closeSheet);
-$('#carChip').addEventListener('click', () => { if (S.cars.length > 1) carPicker(); else goto('car'); });
+$('#carChip').addEventListener('click', () => { haptic(); if (S.cars.length > 1) carPicker(); else goto('car'); });
 $('#addBtn').addEventListener('click', () => {
+  haptic();
   if (!car()) return carForm();
   const c = car();
   const addEnergy = isEV(c) ? chargeForm : isPHEV(c) ? energyChooser : fuelForm;

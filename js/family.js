@@ -9,7 +9,7 @@
 // O que é apagado fica em "tomb" para não voltar a aparecer.
 import { sb, merge } from './sync.js';
 
-export const REC_KEYS = ['fuel', 'maint', 'reminders', 'expenses'];
+export const REC_KEYS = ['fuel', 'maint', 'reminders', 'expenses', 'odo'];
 const KEYS = [...REC_KEYS, 'tomb'];
 
 const byId = (a, b) => String(a.id).localeCompare(String(b.id));

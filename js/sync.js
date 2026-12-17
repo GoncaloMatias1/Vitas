@@ -7,7 +7,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const META_KEY = 'vitas:sync';
-const DATA_KEYS = ['cars', 'fuel', 'maint', 'reminders', 'expenses', 'tomb'];
+const DATA_KEYS = ['cars', 'fuel', 'maint', 'reminders', 'expenses', 'odo', 'tomb'];
 
 let client = null;
 export function sb() {
