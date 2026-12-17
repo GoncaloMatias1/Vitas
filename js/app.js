@@ -1320,11 +1320,11 @@ function viewProfile() {
   <div class="card list">
     ${recapYear() ? `<button class="item" data-action="recap">${tile('calendar', '#FF2D55')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="haptics">${tile('bolt', '#FF9500')}<span class="item-main"><b>Vibração ao tocar</b><small>No iPhone precisa de iOS 18 ou mais recente</small></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>
+    ${canVibrate ? `<button class="item" data-action="haptics">${tile('bolt', '#FF9500')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.2.1</p>`;
+  <p class="foot">Vitas 3.2.2</p>`;
   return split(a, b);
 }
 
@@ -1505,8 +1505,9 @@ function syncInsuranceReminder(c) {
   else S.reminders.push({ id: uid(), carId: c.id, auto: 'seguro', done: false, ...data });
 }
 
-// Foto do carro: escolhida da galeria, recortada em quadrado e reduzida
-// (fica com ~50 KB, para caber nos dados sincronizados).
+// Foto do carro: escolhida da galeria. Ficam duas versões:
+//  photo      -> a foto inteira, até 1400 px (para a capa do cartão, nítida)
+//  photoThumb -> um quadrado pequeno (listas e o que os amigos veem)
 function pickImage() {
   return new Promise((resolve) => {
     // No iPhone, um <input> criado só em memória pode nunca avisar que a foto
@@ -1521,7 +1522,7 @@ function pickImage() {
       const file = input.files && input.files[0];
       if (!file) return done(null);
       toast('A preparar a foto…');
-      try { done(await squareJpeg(file, 640)); }
+      try { done({ photo: await fitDataUrl(file, 1400), thumb: await squareJpeg(file, 360) }); }
       catch { toast('Não foi possível ler esta imagem'); done(null); }
     }, { once: true });
     input.click();
@@ -1536,6 +1537,26 @@ function loadImage(url) {
     img.onerror = reject;
     img.src = url;
   });
+}
+
+// Reduz sem cortar (lado maior até `max`), como data URL JPEG; se ficar pesada, baixa a qualidade
+async function fitDataUrl(file, max) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(url);
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+    if (!w || !h) throw new Error('imagem vazia');
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    let q = 0.82, data = cv.toDataURL('image/jpeg', q);
+    while (data.length > 420000 && q > 0.5) { q -= 0.08; data = cv.toDataURL('image/jpeg', q); }
+    if (!data.startsWith('data:image/jpeg')) throw new Error('falhou a conversão');
+    return data;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 async function squareJpeg(file, size) {
@@ -1622,7 +1643,8 @@ function viewInvoice(path) {
 async function changeCarPhoto(c) {
   const data = await pickImage();
   if (!data) return;
-  c.photo = data;
+  c.photo = data.photo;
+  c.photoThumb = data.thumb;
   c.updatedAt = Date.now();
   commit();
   toast('Foto atualizada');
@@ -1649,6 +1671,7 @@ function carForm(existing) {
   const c = existing || {};
   const isNew = !existing;
   let photo = c.photo || null;
+  let thumb = c.photoThumb || null;
   const photoBlock = () => `<div class="photo-pick">
       ${carImg({ photo }, 'photo-prev')}
       <div class="photo-btns">
@@ -1682,9 +1705,9 @@ function carForm(existing) {
         const box = form.querySelector('.photo-pick');
         if (e.target.closest('[data-photo]')) {
           const data = await pickImage();
-          if (data) { photo = data; box.outerHTML = photoBlock(); }
+          if (data) { photo = data.photo; thumb = data.thumb; box.outerHTML = photoBlock(); }
         }
-        if (e.target.closest('[data-photo-remove]')) { photo = null; box.outerHTML = photoBlock(); }
+        if (e.target.closest('[data-photo-remove]')) { photo = null; thumb = null; box.outerHTML = photoBlock(); }
       });
     },
     body:
@@ -1772,6 +1795,7 @@ function carForm(existing) {
           .map((k) => [k, form.elements['share_' + k].checked])) : c.share
       };
       data.photo = photo;
+      data.photoThumb = thumb;
       let target;
       if (isNew) {
         target = { id: uid(), createdAt: new Date().toISOString(), ...data };
@@ -2554,7 +2578,7 @@ function buildShared(c) {
     name: carName(c), brand: c.brand || '', model: c.model || '', version: c.version || '',
     year: c.year || null, fuel: c.fuel || ''
   };
-  if (sh.photo && c.photo) d.photo = c.photo;
+  if (sh.photo && c.photo) d.photo = safePhoto(c.photoThumb) || c.photo;
   if (sh.plate && c.plate) {
     d.plate = c.plate;
     // Só o mês e o ano (o que aparece na faixa amarela), nunca o dia
@@ -3450,33 +3474,12 @@ const actions = {
 };
 
 // ------------------------------------------------------------------
-// Vibração ao tocar (haptics)
-// Android: navigator.vibrate. iPhone (iOS 18+): o Safari não tem API de
-// vibração, mas um interruptor nativo (<input switch>) vibra ao ser ativado,
-// por isso "carrega-se" num invisível. Em iOS mais antigo simplesmente não faz nada.
+// Vibração ao tocar (haptics). Só no Android: o iPhone não deixa apps web vibrar.
 // ------------------------------------------------------------------
-let hapEl = null;
+const canVibrate = !U.isIOS() && typeof navigator.vibrate === 'function';
 function haptic(kind = 'light') {
-  if (S.settings.haptics === false) return;
-  try {
-    if (!U.isIOS() && navigator.vibrate) {
-      navigator.vibrate(kind === 'success' ? [10, 60, 14] : kind === 'error' ? [30, 50, 30] : 8);
-      return;
-    }
-    const tap = () => {
-      if (!hapEl) {
-        hapEl = document.createElement('label');
-        hapEl.setAttribute('aria-hidden', 'true');
-        hapEl.dataset.haptic = '';
-        hapEl.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0.01;pointer-events:none;overflow:hidden;z-index:-1';
-        hapEl.innerHTML = '<input type="checkbox" switch tabindex="-1" style="width:1px;height:1px">';
-        document.body.appendChild(hapEl);
-      }
-      hapEl.click();
-    };
-    tap();
-    if (kind === 'success' || kind === 'error') setTimeout(tap, 110);
-  } catch { /* sem vibração */ }
+  if (!canVibrate || S.settings.haptics === false) return;
+  try { navigator.vibrate(kind === 'success' ? [10, 60, 14] : kind === 'error' ? [30, 50, 30] : 8); } catch { /* sem vibração */ }
 }
 
 document.addEventListener('click', (e) => {
@@ -3492,7 +3495,7 @@ document.addEventListener('click', (e) => {
   // botões dentro das folhas (escolhas, + fatura, etc.) e interruptores
   else if (e.target.closest('.sheet .row.pick, .sheet [data-inv-add], .chip, .seg button, .sheet .btn')) haptic();
 });
-document.addEventListener('change', (e) => { if (e.isTrusted && e.target.matches?.('input[type=checkbox]') && !e.target.closest('[data-haptic]')) haptic(); });
+document.addEventListener('change', (e) => { if (e.isTrusted && e.target.matches?.('input[type=checkbox]')) haptic(); });
 
 $('#backdrop').addEventListener('click', closeSheet);
 $('#carChip').addEventListener('click', () => { haptic(); if (S.cars.length > 1) carPicker(); else goto('car'); });
