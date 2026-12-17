@@ -168,3 +168,79 @@ grant execute on function public.find_profile(text) to authenticated;
 revoke truncate, trigger, references on public.user_data, public.profiles, public.friendships, public.shared_cars from anon, authenticated;
 revoke all on public.user_data, public.profiles, public.friendships, public.shared_cars from anon;
 alter default privileges in schema public revoke truncate, trigger, references on tables from anon, authenticated;
+
+-- 8. Carro de família -------------------------------------------------
+-- Um carro partilhado com edição: o dono e os membros (amigos) registam
+-- abastecimentos, manutenções, etc. no mesmo carro.
+create table public.family_cars (
+  car_id text primary key check (char_length(car_id) <= 64),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  data jsonb not null check (pg_column_size(data) <= 2000000),
+  updated_at timestamptz not null default now()
+);
+create table public.family_members (
+  car_id text not null references public.family_cars(car_id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (car_id, user_id)
+);
+create index family_members_user on public.family_members (user_id);
+create index family_cars_owner on public.family_cars (owner_id);
+
+create or replace function private.can_use_family_car(cid text, uid uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from public.family_cars f where f.car_id = cid and f.owner_id = uid)
+      or exists (select 1 from public.family_members m where m.car_id = cid and m.user_id = uid)
+$$;
+revoke all on function private.can_use_family_car(text, uuid) from public, anon;
+grant execute on function private.can_use_family_car(text, uuid) to authenticated;
+
+alter table public.family_cars enable row level security;
+alter table public.family_members enable row level security;
+revoke all on public.family_cars, public.family_members from anon, authenticated;
+grant select, insert, delete on public.family_cars to authenticated;
+grant update (data, updated_at) on public.family_cars to authenticated;
+grant select, insert, delete on public.family_members to authenticated;
+
+create policy "ver carros de família" on public.family_cars for select to authenticated
+  using (private.can_use_family_car(car_id, (select auth.uid())));
+create policy "criar carro de família" on public.family_cars for insert to authenticated
+  with check (owner_id = (select auth.uid()));
+create policy "editar carro de família" on public.family_cars for update to authenticated
+  using (private.can_use_family_car(car_id, (select auth.uid())))
+  with check (private.can_use_family_car(car_id, (select auth.uid())));
+create policy "deixar de partilhar carro de família" on public.family_cars for delete to authenticated
+  using (owner_id = (select auth.uid()));
+
+create policy "ver membros" on public.family_members for select to authenticated
+  using (user_id = (select auth.uid()) or private.can_use_family_car(car_id, (select auth.uid())));
+create policy "convidar amigo" on public.family_members for insert to authenticated
+  with check (
+    exists (select 1 from public.family_cars f where f.car_id = family_members.car_id and f.owner_id = (select auth.uid()))
+    and user_id <> (select auth.uid())
+    and private.are_friends((select auth.uid()), user_id)
+  );
+create policy "sair ou remover membro" on public.family_members for delete to authenticated
+  using (
+    user_id = (select auth.uid())
+    or exists (select 1 from public.family_cars f where f.car_id = family_members.car_id and f.owner_id = (select auth.uid()))
+  );
+
+-- 9. Fotos das faturas (Storage) ---------------------------------------
+-- Caminho: <id do utilizador>/<id do carro>/<ficheiro>.jpg
+-- Só o próprio vê e apaga as suas; num carro de família, os membros também veem.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('faturas', 'faturas', false, 3145728, array['image/jpeg'])
+on conflict (id) do nothing;
+
+create policy "faturas: ver" on storage.objects for select to authenticated
+  using (bucket_id = 'faturas' and (
+    (storage.foldername(name))[1] = (select auth.uid())::text
+    or private.can_use_family_car((storage.foldername(name))[2], (select auth.uid()))
+  ));
+create policy "faturas: enviar" on storage.objects for insert to authenticated
+  with check (bucket_id = 'faturas' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "faturas: apagar" on storage.objects for delete to authenticated
+  using (bucket_id = 'faturas' and (storage.foldername(name))[1] = (select auth.uid())::text);

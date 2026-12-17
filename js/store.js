@@ -8,6 +8,8 @@ export const empty = () => ({
   fuel: [],
   maint: [],
   reminders: [],
+  expenses: [],
+  tomb: [],
   settings: { lastBackup: null, lastNotify: null }
 });
 
@@ -34,6 +36,8 @@ export function normalize(d) {
     fuel: Array.isArray(d.fuel) ? d.fuel : [],
     maint: Array.isArray(d.maint) ? d.maint : [],
     reminders: Array.isArray(d.reminders) ? d.reminders : [],
+    expenses: Array.isArray(d.expenses) ? d.expenses : [],
+    tomb: Array.isArray(d.tomb) ? d.tomb : [],
     settings: { ...base.settings, ...(d.settings || {}) }
   };
 }

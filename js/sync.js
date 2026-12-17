@@ -7,7 +7,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const META_KEY = 'vitas:sync';
-const DATA_KEYS = ['cars', 'fuel', 'maint', 'reminders'];
+const DATA_KEYS = ['cars', 'fuel', 'maint', 'reminders', 'expenses', 'tomb'];
 
 let client = null;
 export function sb() {
@@ -29,14 +29,18 @@ export const pickData = (s) => Object.fromEntries(DATA_KEYS.map((k) => [k, Array
 const isEmpty = (d) => DATA_KEYS.every((k) => !d[k] || !d[k].length);
 
 // Junta dois conjuntos de dados pelo id. Em caso de conflito, ganha `b`.
-function merge(a, b) {
+// O que foi apagado num dos lados fica em `tomb` e não volta a aparecer.
+export function merge(a, b, keys = DATA_KEYS) {
   const out = {};
-  for (const k of DATA_KEYS) {
+  for (const k of keys) {
     const m = new Map();
-    (a[k] || []).forEach((x) => m.set(x.id, x));
-    (b[k] || []).forEach((x) => m.set(x.id, x));
+    (a[k] || []).forEach((x) => x && m.set(x.id, x));
+    (b[k] || []).forEach((x) => x && m.set(x.id, x));
     out[k] = [...m.values()];
   }
+  const gone = new Set((out.tomb || []).map((x) => x.id));
+  if (gone.size) for (const k of keys) if (k !== 'tomb') out[k] = out[k].filter((x) => !gone.has(x.id));
+  if (out.tomb && out.tomb.length > 3000) out.tomb = out.tomb.sort((x, y) => y.t - x.t).slice(0, 3000);
   return out;
 }
 

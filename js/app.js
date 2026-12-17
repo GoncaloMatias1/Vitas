@@ -1,6 +1,7 @@
 import { load, save, uid, normalize, requestPersist, empty } from './store.js';
 import { createSync, authError, sb } from './sync.js';
 import * as social from './social.js';
+import * as family from './family.js';
 import { icon, tabIcon } from './icons.js';
 import * as U from './utils.js';
 
@@ -54,13 +55,32 @@ const MAINT_CATS = {
   outro: { label: 'Outro', icon: 'dots', color: '#AF52DE' }
 };
 
+// Outras despesas do carro (para o custo real por km)
+const EXP_CATS = {
+  portagens: { label: 'Portagens', icon: 'road', color: '#30B0C7' },
+  estacionamento: { label: 'Estacionamento', icon: 'parking', color: '#007AFF' },
+  lavagem: { label: 'Lavagem', icon: 'drop', color: '#5AC8FA' },
+  seguro: { label: 'Seguro', icon: 'shield', color: '#5856D6' },
+  iuc: { label: 'IUC', icon: 'doc', color: '#0A84FF' },
+  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#34C759' },
+  multa: { label: 'Multa', icon: 'doc', color: '#FF3B30' },
+  outro: { label: 'Outra despesa', icon: 'euro', color: '#AF52DE' }
+};
+const EXP_COLOR = '#AF52DE';
+
 const REM_TYPES = {
   inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#34C759' },
   iuc: { label: 'IUC', icon: 'doc', color: '#007AFF' },
   seguro: { label: 'Seguro', icon: 'shield', color: '#5856D6' },
   revisao: { label: 'Revisão', icon: 'gear', color: '#FF9500' },
+  oleo: { label: 'Mudança de óleo', icon: 'drop', color: '#FF9F0A' },
+  pneus: { label: 'Pneus', icon: 'tire', color: '#5856D6' },
+  pressao: { label: 'Pressão dos pneus', icon: 'gauge', color: '#30B0C7' },
+  correia: { label: 'Correia de distribuição', icon: 'gear', color: '#8E8E93' },
   outro: { label: 'Outro', icon: 'bell', color: '#FF2D55' }
 };
+// Intervalos habituais (km) para os lembretes por quilómetros
+const KM_DEFAULTS = { oleo: 15000, revisao: 20000, pneus: 40000, correia: 100000 };
 
 const REPEATS = {
   none: 'Não repete',
@@ -98,8 +118,51 @@ const liquidType = (c) => {
   return CAR_FUELS.includes(c?.fuel) ? c.fuel : 'Gasolina 95';
 };
 const maintOf = (id) => S.maint.filter((m) => m.carId === id);
+const expOf = (id) => S.expenses.filter((e) => e.carId === id);
 const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
 const activeReminders = () => S.reminders.filter((r) => !r.done && S.cars.some((c) => c.id === r.carId));
+// Lembretes por quilómetros: a data é só uma estimativa, pelos km que fazes por dia
+function kmPerDay(c) {
+  const pts = [...fuelOf(c.id), ...maintOf(c.id)].filter((x) => +x.km > 0 && x.date)
+    .map((x) => ({ d: U.fromISO(x.date).getTime(), km: +x.km }))
+    .filter((p) => p.d > Date.now() - 400 * 86400000);
+  if (pts.length < 2) return null;
+  const d0 = Math.min(...pts.map((p) => p.d)), d1 = Math.max(...pts.map((p) => p.d));
+  const k0 = Math.min(...pts.map((p) => p.km)), k1 = Math.max(...pts.map((p) => p.km));
+  const days = (d1 - d0) / 86400000;
+  return days >= 20 && k1 > k0 ? (k1 - k0) / days : null;
+}
+const kmLeft = (r) => { const c = carById(r.carId); return c ? r.dueKm - currentKm(c) : null; };
+function kmEstimate(r) {
+  const c = carById(r.carId);
+  const kpd = c && kmPerDay(c);
+  const left = kmLeft(r);
+  if (left == null) return null;
+  if (left <= 0) return U.todayISO();
+  return kpd ? U.toISO(new Date(Date.now() + Math.ceil(left / kpd) * 86400000)) : null;
+}
+// Mantém a data estimada dos lembretes por km (serve para ordenar e avisar)
+function refreshKmReminders() {
+  for (const r of S.reminders) {
+    if (!r.dueKm || r.done) continue;
+    r.dueDate = kmEstimate(r) || U.addMonths(U.todayISO(), 12);
+  }
+}
+// Texto e cor do estado de um lembrete (por data ou por km)
+function remStatus(r) {
+  if (r.dueKm) {
+    const left = kmLeft(r);
+    const est = kmEstimate(r);
+    return {
+      sub: `Aos ${U.km(r.dueKm)}${est && left > 0 ? ` · ≈ ${U.dateShort(est)}` : ''}`,
+      pill: left < 0 ? `Passou ${U.km(-left)}` : `Faltam ${U.km(left)}`,
+      cls: left < 0 ? 'red' : left <= 1000 ? 'orange' : 'gray',
+      soon: left <= 1000
+    };
+  }
+  const n = U.daysUntil(r.dueDate);
+  return { sub: U.dateLong(r.dueDate), pill: U.relDays(n), cls: n < 0 ? 'red' : n <= 30 ? 'orange' : 'gray', soon: n <= 7 };
+}
 // Quilómetros do carro: um só valor, que sobe sozinho com cada registo
 const bumpKm = (c, km) => { if (c && km != null && km > (+c.initialKm || 0)) c.initialKm = km; };
 const recordsKm = (c) => Math.max(0, ...fuelOf(c.id).map((f) => +f.km || 0), ...maintOf(c.id).map((m) => +m.km || 0));
@@ -120,19 +183,65 @@ const guest = () => localStorage.getItem('vitas:guest') === '1';
 
 // Sincronização com a conta (Supabase)
 const sync = createSync({
-  getData: () => S,
+  getData: () => accountData(S),
   applyData: (d) => {
     const arr = (x) => (Array.isArray(x) ? x : []);
-    S = { ...S, cars: arr(d.cars), fuel: arr(d.fuel), maint: arr(d.maint), reminders: arr(d.reminders) };
+    // os carros de família de outras pessoas não vêm da tua conta: mantêm-se
+    const theirs = S.cars.filter(isMemberCar);
+    const ids = new Set(theirs.map((c) => c.id));
+    const keep = (k) => S[k].filter((x) => ids.has(x.carId));
+    S = { ...S, cars: [...arr(d.cars).filter((c) => !ids.has(c.id)), ...theirs], fuel: [...arr(d.fuel), ...keep('fuel')], maint: [...arr(d.maint), ...keep('maint')],
+      reminders: [...arr(d.reminders), ...keep('reminders')], expenses: [...arr(d.expenses), ...keep('expenses')], tomb: arr(d.tomb) };
+    scheduleFamily(500);
     if (!S.cars.some((c) => c.id === S.activeCarId)) S.activeCarId = S.cars[0]?.id || null;
     save(S);
     sharesDirty = true;
     render();
   },
-  onChange: () => { render(); schedulePublish(); refreshFriendCount(); },
+  onChange: () => { render(); schedulePublish(); refreshFriendCount(); scheduleFamily(800); },
   onRecovery: () => newPasswordSheet()
 });
 const loggedIn = () => !!sync.state.user;
+
+// Apaga registos e deixa uma marca, para não voltarem a aparecer ao juntar
+// com os dados de outro aparelho (ou do carro de família)
+function drop(kind, ids) {
+  const set = new Set([].concat(ids));
+  if (!set.size) return;
+  const t = Date.now();
+  S[kind].filter((x) => set.has(x.id)).forEach((x) => S.tomb.push({ id: x.id, t, car: kind === 'cars' ? x.id : x.carId }));
+  S[kind] = S[kind].filter((x) => !set.has(x.id));
+}
+// Carros de família de outra pessoa: vivem só na tabela do carro, não na tua conta
+const isMemberCar = (c) => c?.family?.role === 'member';
+function accountData(st) {
+  const mine = new Set(st.cars.filter((c) => !isMemberCar(c)).map((c) => c.id));
+  const theirs = new Set(st.cars.filter(isMemberCar).map((c) => c.id));
+  const rec = (k) => st[k].filter((x) => !theirs.has(x.carId));
+  return { cars: st.cars.filter((c) => mine.has(c.id)), fuel: rec('fuel'), maint: rec('maint'), reminders: rec('reminders'), expenses: rec('expenses'), tomb: st.tomb.filter((t) => !theirs.has(t.car)) };
+}
+
+// Sincroniza os carros de família (de vez em quando e depois de cada alteração)
+let famTimer = null, famBusy = false;
+function scheduleFamily(delay = 2500) {
+  if (!loggedIn()) return;
+  clearTimeout(famTimer);
+  famTimer = setTimeout(runFamily, delay);
+}
+async function runFamily() {
+  if (!loggedIn() || famBusy) return;
+  famBusy = true;
+  try {
+    if (await family.syncAll(S, sync.state.user.id)) {
+      if (!S.cars.some((c) => c.id === S.activeCarId)) S.activeCarId = S.cars[0]?.id || null;
+      save(S);
+      sync.markDirty();
+      sharesDirty = true;
+      render();
+    }
+  } catch { /* sem rede: tenta mais tarde */ }
+  finally { famBusy = false; }
+}
 
 function commit() {
   save(S);
@@ -140,6 +249,7 @@ function commit() {
   sharesDirty = true;
   render();
   schedulePublish();
+  if (S.cars.some((c) => c.family)) scheduleFamily();
 }
 
 // ------------------------------------------------------------------
@@ -505,23 +615,23 @@ function viewCar(c) {
   const consumption = [usesFuel(c) ? fmtAvg(stF, 'L/100') : null, usesElec(c) ? fmtAvg(stE, 'kWh/100') : null]
     .filter(Boolean).join('<br>') || '—';
   const fuelT = sum(fuel, 'total');
-  const maintT = sum(maint, 'cost');
+  const maintT = sum(maint, 'cost') + sum(expOf(c.id), 'amount');
   const kmNow = currentKm(c);
   const kms = [...fuel.map((f) => +f.km), ...maint.map((m) => +m.km)].filter(Boolean);
   const dist = kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0;
   const perKm = dist > 0 ? (fuelT + maintT) / dist : null;
 
-  const deadlines = ['inspecao', ...(isEV(c) ? [] : ['iuc']), 'seguro', 'revisao'].map((type) => { // elétricos: isentos de IUC
+  const extraTypes = ['oleo', 'pneus', 'correia'].filter((t) => activeReminders().some((x) => x.carId === c.id && x.type === t));
+  const deadlines = ['inspecao', ...(isEV(c) ? [] : ['iuc']), 'seguro', 'revisao', ...extraTypes].map((type) => { // elétricos: isentos de IUC
     const t = REM_TYPES[type];
     const r = activeReminders().filter((x) => x.carId === c.id && x.type === type).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
     if (!r)
       return `<button class="item" data-action="add-rem" data-type="${type}">${tile(t.icon, t.color)}
         <span class="item-main"><b>${t.label}</b><small>Sem data definida</small></span><em class="pill">Definir</em></button>`;
-    const n = U.daysUntil(r.dueDate);
-    const cls = n < 0 ? 'red' : n <= 30 ? 'orange' : 'gray';
+    const st = remStatus(r);
     return `<button class="item" data-action="edit-rem" data-id="${r.id}">${tile(t.icon, t.color)}
-      <span class="item-main"><b>${U.esc(remTitle(r))}</b><small>${U.dateLong(r.dueDate)}</small></span>
-      <em class="pill ${cls}">${U.relDays(n)}</em></button>`;
+      <span class="item-main"><b>${U.esc(remTitle(r))}</b><small>${st.sub}</small></span>
+      <em class="pill ${st.cls}">${st.pill}</em></button>`;
   }).join('');
 
   const kv = (label, value) => (value == null || value === '' ? '' : `<div class="kv"><span>${label}</span><b>${value}</b></div>`);
@@ -574,7 +684,7 @@ function viewCar(c) {
         <span class="item-side"><b>${U.eur(lastMaint.cost)}</b></span></button>` : ''}
     </div>` : '';
 
-  const a = `${recapBanner()}${installBanner()}${backupBanner()}
+  const a = `${newsBanner()}${recapBanner()}${installBanner()}${backupBanner()}
     <div class="card car-hero">
       <button class="car-hero-pic" data-action="car-photo" data-id="${c.id}" aria-label="Mudar foto do carro">
         ${carImg(c, 'car-hero-img')}<span class="cam">${icon('camera')}</span>
@@ -595,7 +705,9 @@ function viewCar(c) {
     </div>
     <h4 class="section">Prazos</h4>
     <div class="card list">${deadlines}</div>
-    ${shareRow(c)}`;
+    ${shareRow(c)}
+    <div class="card list"><button class="item" data-action="report" data-id="${c.id}">${tile('print', '#34C759')}
+      <span class="item-main"><b>Relatório para venda</b><small class="wrap">PDF com o histórico do carro, para mostrar a quem o compra.</small></span>${icon('chevronRight', 'sm muted')}</button></div>`;
 
   const b = `<h4 class="section first">Detalhes</h4>
     <div class="card kvs">${details || '<p class="muted small">Ainda sem detalhes.</p>'}
@@ -610,6 +722,58 @@ function viewCar(c) {
 // ------------------------------------------------------------------
 // Separador: Consumos
 // ------------------------------------------------------------------
+// Postos: quantas vezes, quanto gastaste e preço médio face à média geral
+function stationsCard(list) {
+  const byS = {};
+  for (const f of list) {
+    const name = (f.station || '').trim();
+    if (!name || !f.liters) continue;
+    const k = name.toLowerCase();
+    (byS[k] ||= { name, n: 0, liters: 0, total: 0 });
+    byS[k].n++; byS[k].liters += +f.liters; byS[k].total += +f.total || 0;
+  }
+  const rows = Object.values(byS).filter((x) => x.liters > 0);
+  if (rows.length < 2) return '';
+  const allL = sum(rows, 'liters'), allT = sum(rows, 'total');
+  const avg = allT / allL;
+  rows.sort((a, b) => b.n - a.n || b.total - a.total);
+  return `<div class="card stations"><h4>Postos <span>preço médio</span></h4>
+    ${rows.slice(0, 6).map((x) => {
+      const p = x.total / x.liters;
+      const d = p - avg;
+      const cls = Math.abs(d) < 0.005 ? 'gray' : d < 0 ? 'green' : 'red';
+      return `<div class="st-row"><span><b>${U.esc(x.name)}</b><small>${x.n} ${x.n === 1 ? 'vez' : 'vezes'} · ${U.eur(x.total)}</small></span>
+        <span class="st-side"><b>${U.num(p, 3)} €/L</b><em class="pill ${cls}">${d >= 0 ? '+' : '−'}${U.num(Math.abs(d), 3)}</em></span></div>`;
+    }).join('')}
+    <p class="hint wide">Comparado com o teu preço médio (${U.num(avg, 3)} €/L). Verde = mais barato.</p>
+  </div>`;
+}
+
+// Previsão: ao ritmo dos últimos 3 meses, quanto vais gastar este mês e este ano
+function forecastCard(c) {
+  const items = [...fuelOf(c.id).map((f) => ({ d: f.date, v: +f.total || 0 })), ...maintOf(c.id).map((m) => ({ d: m.date, v: +m.cost || 0 })), ...expOf(c.id).map((e) => ({ d: e.date, v: +e.amount || 0 }))];
+  const fuelItems = fuelOf(c.id).map((f) => ({ d: f.date, v: +f.total || 0 }));
+  if (fuelItems.length < 3) return '';
+  const now = new Date();
+  const from = U.toISO(new Date(now.getTime() - 90 * 86400000));
+  const first = fuelItems.map((x) => x.d).sort()[0];
+  const span = Math.max(30, Math.min(90, (now - U.fromISO(first)) / 86400000));
+  const perDay = sum(fuelItems.filter((x) => x.d >= from), 'v') / span;
+  if (!perDay) return '';
+  const y = now.getFullYear(), m = now.getMonth();
+  const dim = new Date(y, m + 1, 0).getDate();
+  const month = U.todayISO().slice(0, 7);
+  const spentM = sum(fuelItems.filter((x) => x.d.startsWith(month)), 'v');
+  const leftM = dim - now.getDate();
+  const spentY = sum(items.filter((x) => x.d.startsWith(String(y))), 'v');
+  const leftY = (new Date(y, 11, 31) - now) / 86400000;
+  return `<div class="card forecast"><h4>Previsão <span>ao ritmo dos últimos meses</span></h4>
+    <div class="fc"><div><small>Combustível este mês</small><b>≈ ${U.eur(spentM + perDay * leftM)}</b></div>
+    <div><small>Por mês</small><b>≈ ${U.eur(perDay * 30.4)}</b></div>
+    <div><small>Carro em ${y}</small><b>≈ ${U.eur(spentY + perDay * leftY)}</b></div></div>
+  </div>`;
+}
+
 function viewFuel(c) {
   const modes = [];
   if (usesFuel(c)) modes.push('fuel');
@@ -634,6 +798,9 @@ function viewFuel(c) {
   const unit = elec ? 'kWh' : 'L';
   const month = U.todayISO().slice(0, 7);
   const monthSpent = sum(list.filter((f) => f.date.startsWith(month)), 'total');
+  // Autonomia com um depósito cheio (ou bateria cheia), pelo consumo médio
+  const cap = elec ? +c.battery : +c.tank;
+  const autonomy = st.avg && cap ? (cap / st.avg) * 100 : null;
 
   // Todos os meses desde o primeiro registo (mínimo 6), para deslizar para trás
   const firstDate = [...all, ...maintOf(c.id)].map((x) => x.date).sort()[0] || U.todayISO();
@@ -652,13 +819,15 @@ function viewFuel(c) {
     parts: [
       ...(usesFuel(c) ? [{ v: sumMonth(liquidOf(c.id), k, 'total'), color: 'var(--accent)' }] : []),
       ...(usesElec(c) ? [{ v: sumMonth(elecOf(c.id), k, 'total'), color: 'var(--green)' }] : []),
-      { v: sumMonth(maintOf(c.id), k, 'cost'), color: 'var(--blue)' }
+      { v: sumMonth(maintOf(c.id), k, 'cost'), color: 'var(--blue)' },
+      { v: sumMonth(expOf(c.id), k, 'amount'), color: EXP_COLOR }
     ]
   }));
   const legend = [
     usesFuel(c) ? '<i style="background:var(--accent)"></i>Combustível' : '',
     usesElec(c) ? '<i style="background:var(--green)"></i>Eletricidade' : '',
-    '<i style="background:var(--blue)"></i>Manutenção'
+    '<i style="background:var(--blue)"></i>Manutenção',
+    expOf(c.id).length ? `<i style="background:${EXP_COLOR}"></i>Outras` : ''
   ].join(' ');
 
   const color = elec ? 'var(--green)' : 'var(--accent)';
@@ -694,6 +863,7 @@ function viewFuel(c) {
     <div class="hero-side">
       <div><small>Último</small><b>${U.num(st.last, 1)}</b></div>
       <div><small>€/100 km</small><b>${U.num(st.avgCost, 2)}</b></div>
+      ${autonomy ? `<div><small>Autonomia</small><b>≈ ${U.num(autonomy, 0)} km</b></div>` : ''}
     </div>
   </div>
   <div class="grid">
@@ -705,6 +875,8 @@ function viewFuel(c) {
   ${series.length >= 2 ? `<div class="card chart-card"><h4>Consumo por ${elec ? 'carregamento' : 'atesto'} <span>${unit}/100 km</span></h4>
     ${chartSlot((W) => barsSvg(series, W, { avg: st.estimated ? null : st.avg }), series.length)}</div>` : ''}
   ${priceCard(list, elec)}
+  ${forecastCard(c)}
+  ${elec ? '' : stationsCard(list)}
   <div class="card chart-card"><h4>Gastos mensais
     <span class="legend">${legend}</span></h4>
     ${chartSlot((W) => barsSvg(monthly, W, { fmt: (v) => U.num(v, 0) }), monthly.length)}
@@ -790,41 +962,55 @@ function energyRow(f, st) {
 // ------------------------------------------------------------------
 function viewMaint(c) {
   const list = maintOf(c.id);
-  if (!list.length)
+  const exps = expOf(c.id);
+  if (!list.length && !exps.length)
     return emptyState('wrench', 'Sem manutenções registadas',
       'Regista revisões, pneus, reparações e outros custos para saberes quanto o carro te custa.',
       'add-maint', 'Registar manutenção');
 
   const year = String(new Date().getFullYear());
   const total = sum(list, 'cost');
-  const thisYear = sum(list.filter((m) => m.date.startsWith(year)), 'cost');
+  const expT = sum(exps, 'amount');
+  const thisYear = sum(list.filter((m) => m.date.startsWith(year)), 'cost') + sum(exps.filter((e) => e.date.startsWith(year)), 'amount');
   const fuelTotal = sum(fuelOf(c.id), 'total');
-  const byCat = Object.entries(MAINT_CATS)
-    .map(([k, v]) => ({ k, ...v, sum: sum(list.filter((m) => m.category === k), 'cost') }))
+  const byCat = [
+    ...Object.entries(MAINT_CATS).map(([k, v]) => ({ k, ...v, sum: sum(list.filter((m) => m.category === k), 'cost') })),
+    ...Object.entries(EXP_CATS).map(([k, v]) => ({ k, ...v, sum: sum(exps.filter((e) => e.category === k), 'amount') }))
+  ]
     .filter((x) => x.sum > 0)
     .sort((a, b) => b.sum - a.sum);
   const maxCat = Math.max(...byCat.map((x) => x.sum), 1);
 
   const groups = {};
-  [...list].sort(byDateDesc).forEach((m) => (groups[m.date.slice(0, 4)] ||= []).push(m));
+  const all = [...list, ...exps.map((e) => ({ ...e, isExp: true, cost: e.amount }))];
+  all.sort(byDateDesc).forEach((m) => (groups[m.date.slice(0, 4)] ||= []).push(m));
   const rows = Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0])).map(([y, items], gi) => `
     <h4 class="section ${gi === 0 ? 'first' : ''}">${y}<span>${U.eur(sum(items, 'cost'))}</span></h4>
     <div class="card list">${items.map((m) => {
+      if (m.isExp) {
+        const ec = EXP_CATS[m.category] || EXP_CATS.outro;
+        return `<button class="item" data-action="edit-exp" data-id="${m.id}">
+          ${tile(ec.icon, ec.color)}
+          <span class="item-main"><b>${U.esc(m.desc || ec.label)}</b><small>${U.dateShort(m.date)} · ${ec.label}</small></span>
+          <span class="item-side"><b>${U.eur(m.amount)}</b></span>
+        </button>`;
+      }
       const cat = MAINT_CATS[m.category] || MAINT_CATS.outro;
       return `<button class="item" data-action="edit-maint" data-id="${m.id}">
         ${tile(cat.icon, cat.color)}
         <span class="item-main">
           <b>${U.esc(m.desc || cat.label)}</b>
-          <small>${U.dateShort(m.date)}${m.km ? ' · ' + U.km(m.km) : ''}${m.shop ? ' · ' + U.esc(m.shop) : ''}</small>
+          <small>${U.dateShort(m.date)}${m.km ? ' · ' + U.km(m.km) : ''}${m.shop ? ' · ' + U.esc(m.shop) : ''}${m.invoices?.length ? ` · ${icon('receipt', 'xs')} ${m.invoices.length}` : ''}</small>
         </span>
         <span class="item-side"><b>${U.eur(m.cost)}</b></span>
       </button>`;
     }).join('')}</div>`).join('');
 
   const a = `<div class="grid">
-    <div class="card stat"><small>Total em manutenção</small><b>${U.eur(total)}</b></div>
+    <div class="card stat"><small>Manutenção</small><b>${U.eur(total)}</b></div>
+    <div class="card stat"><small>Outras despesas</small><b>${U.eur(expT)}</b></div>
     <div class="card stat"><small>Em ${year}</small><b>${U.eur(thisYear)}</b></div>
-    <div class="card stat wide"><small>Custo total do carro (combustível + manutenção)</small><b>${U.eur(total + fuelTotal)}</b></div>
+    <div class="card stat"><small>Custo total do carro</small><b>${U.eur(total + expT + fuelTotal)}</b></div>
   </div>
   <div class="card cats">
     <h4>Por categoria</h4>
@@ -842,22 +1028,21 @@ function viewMaint(c) {
 // ------------------------------------------------------------------
 function remCard(r) {
   const t = REM_TYPES[r.type] || REM_TYPES.outro;
-  const n = U.daysUntil(r.dueDate);
-  const cls = n < 0 ? 'red' : n <= 30 ? 'orange' : 'gray';
+  const st = remStatus(r);
   const c = carById(r.carId);
   return `<div class="card rem ${r.done ? 'done' : ''}">
     <button class="item" data-action="edit-rem" data-id="${r.id}">
       ${tile(t.icon, t.color)}
       <span class="item-main">
         <b>${U.esc(remTitle(r))}</b>
-        <small>${U.dateLong(r.dueDate)}${S.cars.length > 1 && c ? ' · ' + U.esc(carName(c)) : ''}</small>
-        ${r.repeat && r.repeat !== 'none' ? `<small>${REPEATS[r.repeat] || ''}</small>` : ''}
+        <small>${r.done && r.dueKm ? `Aos ${U.km(r.dueKm)}` : st.sub}${S.cars.length > 1 && c ? ' · ' + U.esc(carName(c)) : ''}</small>
+        ${r.dueKm && r.everyKm ? `<small>A cada ${U.km(r.everyKm)}</small>` : r.repeat && r.repeat !== 'none' && !r.dueKm ? `<small>${REPEATS[r.repeat] || ''}</small>` : ''}
       </span>
-      ${r.done ? `<em class="pill gray">Feito</em>` : `<em class="pill ${cls}">${U.relDays(n)}</em>`}
+      ${r.done ? `<em class="pill gray">Feito</em>` : `<em class="pill ${st.cls}">${st.pill}</em>`}
     </button>
     ${r.done ? '' : `<div class="rem-actions">
       <button class="btn small" data-action="done-rem" data-id="${r.id}">${icon('check')}Feito</button>
-      <button class="btn small" data-action="cal-rem" data-id="${r.id}">${icon('calendar')}Calendário</button>
+      ${r.dueKm ? '' : `<button class="btn small" data-action="cal-rem" data-id="${r.id}">${icon('calendar')}Calendário</button>`}
     </div>`}
   </div>`;
 }
@@ -953,6 +1138,7 @@ function viewProfile() {
     </div>
     <button class="item" data-action="export">${tile('share', '#34C759')}<span class="item-main"><b>Exportar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="import">${tile('download', '#007AFF')}<span class="item-main"><b>Restaurar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="export-csv">${tile('table', '#30B0C7')}<span class="item-main"><b>Exportar para Excel</b><small>Todos os registos numa tabela (CSV)</small></span>${icon('chevronRight', 'sm muted')}</button>
   </div>
 
   <h4 class="section">Mais</h4>
@@ -962,7 +1148,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 2.2.4</p>`;
+  <p class="foot">Vitas 3.0</p>`;
   return split(a, b);
 }
 
@@ -992,7 +1178,7 @@ function renderTabbar() {
     tabbarBuilt = true;
   }
   bar.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
-  const due = activeReminders().filter((r) => U.daysUntil(r.dueDate) <= 30).length;
+  const due = activeReminders().filter((r) => (r.dueKm ? remStatus(r).soon : U.daysUntil(r.dueDate) <= 30)).length;
   const badge = bar.querySelector('[data-tab="rem"] .badge');
   badge.hidden = !due;
   badge.textContent = due || '';
@@ -1037,6 +1223,7 @@ function render() {
 
   ui.rendered = 'app';
   chartSpecs.clear();
+  refreshKmReminders();
   const c = car();
   if (S.activeCarId !== c.id) S.activeCarId = c.id;
   $('#title').textContent = ui.tab === 'car' ? carName(c) : TABS[ui.tab].title;
@@ -1192,10 +1379,74 @@ async function squareJpeg(file, size) {
   }
 }
 
+// ------------------------------------------------------------------
+// Fotos das faturas (Supabase Storage, pasta privada de cada conta)
+// ------------------------------------------------------------------
+const BUCKET = 'faturas';
+const invUrls = new Map();
+// Reduz a foto (lado maior até 1600 px) sem cortar
+async function fitJpeg(file, max = 1600, q = 0.72) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(url);
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+    if (!w || !h) throw new Error('imagem vazia');
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    return await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('falhou'))), 'image/jpeg', q));
+  } finally { URL.revokeObjectURL(url); }
+}
+function pickFile() {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(input);
+    input.addEventListener('change', () => { const f = input.files && input.files[0]; input.remove(); resolve(f || null); }, { once: true });
+    input.click();
+  });
+}
+async function invoiceUrl(path) {
+  if (invUrls.has(path)) return invUrls.get(path);
+  const { data, error } = await sb().storage.from(BUCKET).download(path);
+  if (error) throw error;
+  const u = URL.createObjectURL(data);
+  invUrls.set(path, u);
+  return u;
+}
+const myPath = (p) => loggedIn() && p.startsWith(sync.state.user.id + '/');
+async function removeInvoices(paths) {
+  const mine = paths.filter(myPath);
+  if (mine.length) await sb().storage.from(BUCKET).remove(mine);
+}
+async function deleteMyInvoices() {
+  const uid = sync.state.user.id;
+  const st = sb().storage.from(BUCKET);
+  const { data: dirs } = await st.list(uid, { limit: 1000 });
+  for (const d of dirs || []) {
+    const { data: files } = await st.list(`${uid}/${d.name}`, { limit: 1000 });
+    const paths = (files || []).map((f) => `${uid}/${d.name}/${f.name}`);
+    if (paths.length) await st.remove(paths);
+  }
+}
+function viewInvoice(path) {
+  const ov = document.createElement('div');
+  ov.className = 'inv-view';
+  ov.innerHTML = '<div class="spinner"></div>';
+  ov.addEventListener('click', () => ov.remove());
+  document.body.appendChild(ov);
+  invoiceUrl(path).then((u) => { ov.innerHTML = `<img src="${u}" alt="Fatura">`; })
+    .catch(() => { ov.remove(); toast('Não foi possível abrir a fatura'); });
+}
+
 async function changeCarPhoto(c) {
   const data = await pickImage();
   if (!data) return;
   c.photo = data;
+  c.updatedAt = Date.now();
   commit();
   toast('Foto atualizada');
 }
@@ -1363,18 +1614,26 @@ function carForm(existing) {
         toast('Carro adicionado');
       } else {
         target = existing;
-        Object.assign(existing, data);
+        Object.assign(existing, data, { updatedAt: Date.now() });
         toast('Guardado');
       }
       syncInsuranceReminder(target);
       commit();
     },
     onDelete: isNew ? null : () => {
-      if (!confirm(`Apagar “${carName(existing)}” e todos os registos dele?`)) return;
-      S.cars = S.cars.filter((x) => x.id !== existing.id);
-      S.fuel = S.fuel.filter((x) => x.carId !== existing.id);
-      S.maint = S.maint.filter((x) => x.carId !== existing.id);
-      S.reminders = S.reminders.filter((x) => x.carId !== existing.id);
+      if (isMemberCar(existing)) {
+        // não é teu: só sais do carro de família (os registos continuam para os outros)
+        if (!confirm(`Sair do carro de família “${carName(existing)}”? Deixas de o ver e de registar nele.`)) return;
+        family.leave(existing.id, sync.state.user.id).catch(() => toast('Sem ligação: tenta mais tarde'));
+        for (const k of ['fuel', 'maint', 'reminders', 'expenses']) S[k] = S[k].filter((x) => x.carId !== existing.id);
+        S.cars = S.cars.filter((x) => x.id !== existing.id);
+      } else {
+        if (!confirm(`Apagar “${carName(existing)}” e todos os registos dele?`)) return;
+        if (existing.family) family.unshare(existing.id).catch(() => {});
+        removeInvoices(maintOf(existing.id).flatMap((m) => (m.invoices || []).map((x) => x.path))).catch(() => {});
+        for (const k of ['fuel', 'maint', 'reminders', 'expenses']) drop(k, S[k].filter((x) => x.carId === existing.id).map((x) => x.id));
+        drop('cars', existing.id);
+      }
       if (S.activeCarId === existing.id) S.activeCarId = S.cars[0]?.id || null;
       closeSheet();
       commit();
@@ -1424,14 +1683,22 @@ function fuelForm(existing) {
       const set = (n, v, d) => { form.elements[n].value = v == null || !isFinite(v) ? '' : v.toFixed(d).replace('.', ','); };
       // Ao mudar de combustível (ex.: para aditivado), sugere o último preço desse tipo
       form.elements.pricePerL.addEventListener('input', () => { form.elements.pricePerL.dataset.touched = '1'; });
-      form.elements.fuelType.addEventListener('change', () => {
+      // Preço sugerido: o último pago neste posto (com este combustível), senão o último pago
+      const suggest = () => {
         if (!isNew || form.elements.pricePerL.dataset.touched) return;
-        const p = lastPrice(c.id, form.elements.fuelType.value);
+        const st = form.elements.station.value.trim().toLowerCase();
+        const ft = form.elements.fuelType.value;
+        const here = st && S.fuel.filter((x) => x.kind !== 'elec' && x.pricePerL && (x.station || '').trim().toLowerCase() === st)
+          .sort((a, b) => b.date.localeCompare(a.date));
+        const hit = here && (here.find((x) => x.fuelType === ft) || here[0]);
+        const p = hit ? hit.pricePerL : lastPrice(c.id, ft);
         if (p == null) return;
         form.elements.pricePerL.value = p.toFixed(3).replace('.', ',');
         form.elements.pricePerL.dispatchEvent(new Event('input'));
         delete form.elements.pricePerL.dataset.touched;
-      });
+      };
+      form.elements.fuelType.addEventListener('change', suggest);
+      form.elements.station.addEventListener('change', suggest);
       F.forEach((n) => form.elements[n].addEventListener('input', () => {
         order = [n, ...order.filter((x) => x !== n)].slice(0, 2);
         if (order.length < 2) return;
@@ -1464,7 +1731,7 @@ function fuelForm(existing) {
     },
     onDelete: isNew ? null : () => {
       if (!confirm('Apagar este abastecimento?')) return;
-      S.fuel = S.fuel.filter((x) => x.id !== existing.id);
+      drop('fuel', existing.id);
       closeSheet();
       commit();
     }
@@ -1565,7 +1832,7 @@ function chargeForm(existing) {
     },
     onDelete: isNew ? null : () => {
       if (!confirm('Apagar este carregamento?')) return;
-      S.fuel = S.fuel.filter((x) => x.id !== existing.id);
+      drop('fuel', existing.id);
       closeSheet();
       commit();
     }
@@ -1591,8 +1858,51 @@ function maintForm(existing) {
   const c = car();
   const m = existing || {};
   const isNew = !existing;
+  const mid = m.id || uid();
+  let inv = [...(m.invoices || [])];
+  const added = [];
   const cats = Object.fromEntries(Object.entries(MAINT_CATS).map(([k, v]) => [k, v.label]));
+  const invBlock = () => `<div class="inv" data-inv>
+      ${inv.map((x) => `<div class="inv-th" data-path="${U.esc(x.path)}"><img alt=""><button type="button" class="inv-x" data-inv-del="${U.esc(x.path)}" aria-label="Apagar fatura">×</button></div>`).join('')}
+      <button type="button" class="inv-add" data-inv-add>${icon('camera')}<span>${inv.length ? 'Mais uma' : 'Foto da fatura'}</span></button>
+    </div>`;
+  const loadThumbs = (form) => form.querySelectorAll('.inv-th').forEach((el) => {
+    invoiceUrl(el.dataset.path).then((u) => { const im = el.querySelector('img'); if (im) im.src = u; }).catch(() => el.classList.add('err'));
+  });
   openSheet({
+    onMount: (form) => {
+      loadThumbs(form);
+      form.addEventListener('click', async (e) => {
+        const del = e.target.closest('[data-inv-del]');
+        if (del) {
+          if (!confirm('Apagar esta foto da fatura?')) return;
+          const p = del.dataset.invDel;
+          inv = inv.filter((x) => x.path !== p);
+          if (added.includes(p)) removeInvoices([p]).catch(() => {});
+          form.querySelector('[data-inv]').outerHTML = invBlock();
+          loadThumbs(form);
+          return;
+        }
+        if (e.target.closest('[data-inv-th]') || e.target.closest('.inv-th img')) { viewInvoice(e.target.closest('.inv-th').dataset.path); return; }
+        if (!e.target.closest('[data-inv-add]')) return;
+        if (!loggedIn()) { toast('Cria conta ou entra para guardares fotos das faturas'); return; }
+        const f = await pickFile();
+        if (!f) return;
+        toast('A enviar a fatura…');
+        try {
+          const blob = await fitJpeg(f);
+          const path = `${sync.state.user.id}/${c.id}/${mid}-${Date.now().toString(36)}.jpg`;
+          const { error } = await sb().storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+          if (error) throw error;
+          invUrls.set(path, URL.createObjectURL(blob));
+          inv.push({ path, t: Date.now() });
+          added.push(path);
+          form.querySelector('[data-inv]').outerHTML = invBlock();
+          loadThumbs(form);
+          toast('Fatura guardada');
+        } catch (err) { toast(authError(err)); }
+      });
+    },
     title: isNew ? 'Manutenção' : 'Editar manutenção',
     body:
       group(
@@ -1605,13 +1915,25 @@ function maintForm(existing) {
         row('Quilómetros', intIn('km', m.km, String(currentKm(c) || 0))) +
         row('Oficina', text('shop', m.shop, 'Opcional'))
       ) +
-      group(`<div class="row block">${area('notes', m.notes, 'Peças trocadas, garantia, etc.')}</div>`),
+      group(`<div class="row block">${area('notes', m.notes, 'Peças trocadas, garantia, etc.')}</div>`) +
+      `<p class="group-head">Faturas</p>${invBlock()}<p class="group-foot">Guardadas na tua conta, só tu (e a família, no carro de família) as vês.</p>`,
     onSubmit: (d, form) => {
       const cost = U.parseNum(d.cost);
       if (cost == null) return invalid(form, 'cost', 'Indica o custo (pode ser 0)');
       if (!d.date) return invalid(form, 'date', 'Indica a data');
-      const data = { category: d.category, desc: d.desc.trim(), cost, date: d.date, km: U.parseNum(d.km), shop: d.shop.trim(), notes: d.notes.trim() };
-      if (isNew) S.maint.push({ id: uid(), carId: c.id, ...data });
+      const removed = (m.invoices || []).filter((x) => !inv.some((y) => y.path === x.path)).map((x) => x.path);
+      if (removed.length) removeInvoices(removed).catch(() => {});
+      const data = { category: d.category, desc: d.desc.trim(), cost, date: d.date, km: U.parseNum(d.km), shop: d.shop.trim(), notes: d.notes.trim(), invoices: inv };
+      if (isNew) {
+        S.maint.push({ id: mid, carId: c.id, ...data });
+        // Registaste a mudança de óleo / pneus / revisão: o lembrete por km avança sozinho
+        const r = activeReminders().find((x) => x.carId === c.id && x.type === data.category && x.dueKm);
+        if (r) {
+          const at = data.km || currentKm(c);
+          if (r.everyKm) { S.reminders.push({ ...r, id: uid(), done: true, doneAt: data.date }); r.dueKm = at + r.everyKm; }
+          else { r.done = true; r.doneAt = data.date; }
+        }
+      }
       else Object.assign(existing, data);
       bumpKm(c, data.km);
       toast(isNew ? 'Manutenção registada' : 'Guardado');
@@ -1619,7 +1941,8 @@ function maintForm(existing) {
     },
     onDelete: isNew ? null : () => {
       if (!confirm('Apagar esta manutenção?')) return;
-      S.maint = S.maint.filter((x) => x.id !== existing.id);
+      removeInvoices([...(existing.invoices || []).map((x) => x.path), ...added]).catch(() => {});
+      drop('maint', existing.id);
       closeSheet();
       commit();
     }
@@ -1651,27 +1974,61 @@ function remForm(existing, presetType) {
         row('Título', text('title', r.title, 'Opcional')) +
         (S.cars.length > 1 ? row('Carro', select('carId', cars, carId)) : `<input type="hidden" name="carId" value="${carId}">`)
       ) +
-      group(
-        row('Data limite', date('dueDate', r.dueDate || (isNew ? suggestDue(type, carId) : ''))) +
+      group(row('Quando', select('mode', { date: 'Numa data', km: 'Aos quilómetros' }, r.dueKm || (isNew && KM_DEFAULTS[type] && type !== 'revisao') ? 'km' : 'date'))) +
+      `<div class="only-date">${group(
+        row('Data limite', date('dueDate', r.dueKm ? '' : r.dueDate || (isNew ? suggestDue(type, carId) : ''))) +
         row('Repetir', select('repeat', REPEATS, r.repeat || 'yearly')),
         'Para inspeção, IUC e seguro, a data é sugerida a partir dos dados do carro.'
-      ) +
+      )}</div>` +
+      `<div class="only-km">${group(
+        row('Aos km', intIn('dueKm', r.dueKm || '', 'Ex.: 190000')) +
+        row('Repetir a cada (km)', intIn('everyKm', r.everyKm || '', 'Opcional')),
+        'Ex.: mudança de óleo a cada 15 000 km. A app avisa quando faltarem 1000 km, pelos km dos teus registos.'
+      )}</div>` +
       group(`<div class="row block">${area('notes', r.notes)}</div>`),
     onMount: (form) => {
       const upd = () => {
         const s = suggestDue(form.elements.type.value, form.elements.carId.value);
         if (s && isNew) form.elements.dueDate.value = s;
+        if (isNew && form.elements.type.value === 'pressao') {
+          form.elements.mode.value = 'date';
+          form.elements.repeat.value = 'monthly';
+          form.elements.dueDate.value = U.addMonths(U.todayISO(), 1);
+          form.dataset.mode = 'date';
+        }
         if (isNew && form.elements.type.value === 'seguro') {
           const c = carById(form.elements.carId.value);
           if (c?.insurancePay) form.elements.repeat.value = c.insurancePay;
         }
       };
-      form.elements.type.addEventListener('change', upd);
+      const mode = () => { form.dataset.mode = form.elements.mode.value; };
+      // Sugestão de km para óleo, pneus, correia e revisão
+      const kmSug = () => {
+        const every = KM_DEFAULTS[form.elements.type.value];
+        const c = carById(form.elements.carId.value);
+        if (!isNew || !every || !c) return;
+        if (form.elements.type.value !== 'revisao') form.elements.mode.value = 'km';
+        form.elements.everyKm.value = every;
+        form.elements.dueKm.value = (currentKm(c) || 0) + every;
+        mode();
+      };
+      form.elements.mode.addEventListener('change', mode);
+      form.elements.type.addEventListener('change', () => { upd(); kmSug(); });
       form.elements.carId.addEventListener('change', upd);
+      mode();
+      if (isNew) kmSug();
     },
     onSubmit: (d, form) => {
-      if (!d.dueDate) return invalid(form, 'dueDate', 'Indica a data limite');
-      const data = { type: d.type, title: d.title.trim(), carId: d.carId, dueDate: d.dueDate, repeat: d.repeat, notes: d.notes.trim() };
+      let data;
+      if (d.mode === 'km') {
+        const dueKm = U.parseNum(d.dueKm);
+        if (!dueKm) return invalid(form, 'dueKm', 'Indica aos quantos km');
+        data = { type: d.type, title: d.title.trim(), carId: d.carId, dueKm, everyKm: U.parseNum(d.everyKm) || null, repeat: 'none', notes: d.notes.trim() };
+        data.dueDate = kmEstimate(data) || U.addMonths(U.todayISO(), 12);
+      } else {
+        if (!d.dueDate) return invalid(form, 'dueDate', 'Indica a data limite');
+        data = { type: d.type, title: d.title.trim(), carId: d.carId, dueDate: d.dueDate, repeat: d.repeat, notes: d.notes.trim(), dueKm: null, everyKm: null };
+      }
       if (isNew) S.reminders.push({ id: uid(), done: false, ...data });
       else Object.assign(existing, data, { done: false });
       // Mantém os dados do seguro do carro alinhados com o lembrete
@@ -1684,7 +2041,7 @@ function remForm(existing, presetType) {
     },
     onDelete: isNew ? null : () => {
       if (!confirm('Apagar este lembrete?')) return;
-      S.reminders = S.reminders.filter((x) => x.id !== existing.id);
+      drop('reminders', existing.id);
       closeSheet();
       commit();
     }
@@ -1693,6 +2050,15 @@ function remForm(existing, presetType) {
 
 function markDone(r) {
   const c = carById(r.carId);
+  if (r.dueKm) {
+    if (r.everyKm) {
+      S.reminders.push({ ...r, id: uid(), done: true, doneAt: U.todayISO() });
+      r.dueKm = (c ? currentKm(c) : r.dueKm) + r.everyKm;
+      toast(`Feito! Próximo aos ${U.km(r.dueKm)}`);
+    } else { r.done = true; r.doneAt = U.todayISO(); toast('Marcado como feito'); }
+    commit();
+    return;
+  }
   let next = null;
   if (r.type === 'inspecao' && c?.firstReg && r.repeat !== 'none')
     next = U.nextInspection(c.firstReg, U.toISO(new Date(U.fromISO(r.dueDate).getTime() + 86400000)), c.category);
@@ -1730,6 +2096,56 @@ function carPicker() {
   });
 }
 
+// No separador Manutenção, o + pergunta se é uma manutenção ou outra despesa
+function maintChooser() {
+  openSheet({
+    title: 'Adicionar',
+    body: `<div class="group">
+      <button type="button" class="row pick" data-q="maint"><span>${tile('wrench', '#8E8E93')} Manutenção</span>${icon('chevronRight', 'sm muted')}</button>
+      <button type="button" class="row pick" data-q="exp"><span>${tile('euro', EXP_COLOR)} Outra despesa</span>${icon('chevronRight', 'sm muted')}</button>
+    </div>
+    <p class="group-foot">Outras despesas: portagens, estacionamento, lavagens, seguro, IUC, multas… Entram no custo total e no custo por km.</p>`,
+    onMount: (form) => form.addEventListener('click', (e) => {
+      const q = e.target.closest('[data-q]')?.dataset.q;
+      if (q) (q === 'exp' ? expenseForm : maintForm)();
+    })
+  });
+}
+
+function expenseForm(existing) {
+  const c = existing ? carById(existing.carId) || car() : car();
+  const x = existing || {};
+  const isNew = !existing;
+  const cats = Object.fromEntries(Object.entries(EXP_CATS).map(([k, v]) => [k, v.label]));
+  openSheet({
+    title: isNew ? 'Outra despesa' : 'Editar despesa',
+    body:
+      group(
+        row('Tipo', select('category', cats, x.category || 'portagens')) +
+        row('Descrição', text('desc', x.desc, 'Opcional')) +
+        row('Valor (€)', dec('amount', x.amount, '0,00'))
+      ) +
+      group(row('Data', date('date', x.date || U.todayISO()))) +
+      group(`<div class="row block">${area('notes', x.notes)}</div>`),
+    onSubmit: (d, form) => {
+      const amount = U.parseNum(d.amount);
+      if (amount == null) return invalid(form, 'amount', 'Indica o valor');
+      if (!d.date) return invalid(form, 'date', 'Indica a data');
+      const data = { category: d.category, desc: d.desc.trim(), amount, date: d.date, notes: d.notes.trim() };
+      if (isNew) S.expenses.push({ id: uid(), carId: c.id, ...data });
+      else Object.assign(existing, data);
+      toast(isNew ? 'Despesa registada' : 'Guardado');
+      commit();
+    },
+    onDelete: isNew ? null : () => {
+      if (!confirm('Apagar esta despesa?')) return;
+      drop('expenses', existing.id);
+      closeSheet();
+      commit();
+    }
+  });
+}
+
 function quickAdd() {
   openSheet({
     title: 'Adicionar',
@@ -1737,11 +2153,12 @@ function quickAdd() {
       ${usesFuel(car()) ? `<button type="button" class="row pick" data-q="fuel"><span>${tile('fuel', '#FF9500')} Abastecimento</span>${icon('chevronRight', 'sm muted')}</button>` : ''}
       ${usesElec(car()) ? `<button type="button" class="row pick" data-q="elec"><span>${tile('bolt', '#34C759')} Carregamento</span>${icon('chevronRight', 'sm muted')}</button>` : ''}
       <button type="button" class="row pick" data-q="maint"><span>${tile('wrench', '#8E8E93')} Manutenção</span>${icon('chevronRight', 'sm muted')}</button>
+      <button type="button" class="row pick" data-q="exp"><span>${tile('euro', EXP_COLOR)} Outra despesa</span>${icon('chevronRight', 'sm muted')}</button>
       <button type="button" class="row pick" data-q="rem"><span>${tile('bell', '#FF2D55')} Lembrete</span>${icon('chevronRight', 'sm muted')}</button>
     </div>`,
     onMount: (form) => form.addEventListener('click', (e) => {
       const q = e.target.closest('[data-q]')?.dataset.q;
-      if (q) ({ fuel: fuelForm, elec: chargeForm, maint: maintForm, rem: remForm })[q]();
+      if (q) ({ fuel: fuelForm, elec: chargeForm, maint: maintForm, exp: expenseForm, rem: remForm })[q]();
     })
   });
 }
@@ -1855,7 +2272,7 @@ function deleteAccountSheet() {
     onSubmit: (d, form) => {
       if (d.confirm.trim().toUpperCase() !== 'APAGAR') return invalid(form, 'confirm', 'Escreve APAGAR para confirmar');
       setBusy(form, true);
-      sync.deleteAccount()
+      deleteMyInvoices().catch(() => {}).then(() => sync.deleteAccount())
         .then(() => {
           closeSheet();
           localStorage.removeItem('vitas:guest');
@@ -1900,7 +2317,7 @@ const shareOf = (c) => ({ ...SHARE_DEFAULTS, ...(c.share || {}) });
 // O que os amigos veem de um carro, conforme as escolhas do dono
 function buildShared(c) {
   const sh = shareOf(c);
-  if (!sh.on) return null;
+  if (!sh.on || isMemberCar(c)) return null;
   const d = {
     name: carName(c), brand: c.brand || '', model: c.model || '', version: c.version || '',
     year: c.year || null, fuel: c.fuel || ''
@@ -1986,13 +2403,145 @@ const shareSummary = (c) => {
 };
 
 // Linha "Partilhar com amigos" no resumo do carro
+// ------------------------------------------------------------------
+// Relatório para venda (PDF através da janela de impressão do sistema)
+// ------------------------------------------------------------------
+function reportSheet(c) {
+  openSheet({
+    title: 'Relatório para venda',
+    submit: 'Criar PDF',
+    body: group(
+      row('Custos das manutenções', toggle('costs', true)) +
+      row('Consumo médio', toggle('cons', true)) +
+      row('N.º de quadro (VIN)', toggle('vin', !!c.vin)) +
+      row('Foto do carro', toggle('photo', !!safePhoto(c.photo))),
+      'Abre a janela de impressão: escolhe <b>Guardar como PDF</b> (no iPhone: Partilhar → Imprimir, ou afasta os dedos na pré-visualização e partilha).') ,
+    onSubmit: (d) => { printReport(c, { costs: !!d.costs, cons: !!d.cons, vin: !!d.vin, photo: !!d.photo }); }
+  });
+}
+
+function printReport(c, o) {
+  const e = U.esc;
+  const dd = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+  const maint = [...maintOf(c.id)].sort((a, b) => a.date.localeCompare(b.date) || (+a.km || 0) - (+b.km || 0));
+  const insp = S.reminders.filter((r) => r.carId === c.id && r.type === 'inspecao' && r.done && r.doneAt).sort((a, b) => a.doneAt.localeCompare(b.doneAt));
+  const stF = U.fuelStats(liquidOf(c.id));
+  const stE = U.elecStats(elecOf(c.id), c.battery);
+  const kms = [...fuelOf(c.id), ...maint].map((x) => +x.km).filter(Boolean);
+  const spec = [
+    ['Matrícula', c.plate], ['1.ª matrícula', c.firstReg ? `${MESES_NOME[+c.firstReg.slice(5, 7) - 1]} de ${c.firstReg.slice(0, 4)}` : ''],
+    ['Ano', c.year], ['Versão', c.version], ['Quilómetros', currentKm(c) ? U.km(currentKm(c)) : ''], ['Energia', c.fuel],
+    ['Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''], ['Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''], ['Binário', c.torque ? `${U.num(c.torque, 0)} Nm` : ''],
+    ['Caixa', c.gearbox ? GEARBOX[c.gearbox] : ''], ['Tração', c.drive ? DRIVE[c.drive] : ''], ['Cor', c.color], ['Lugares', c.seats],
+    ['Norma Euro', c.euro], ['N.º de quadro', o.vin ? c.vin : '']
+  ].filter(([, v]) => v);
+  const cons = o.cons ? [usesFuel(c) && stF.avg ? `${U.num(stF.avg, 1)} L/100 km` : '', usesElec(c) && stE.avg ? `${U.num(stE.avg, 1)} kWh/100 km` : ''].filter(Boolean).join(' · ') : '';
+  const html = `<div class="rp">
+    <header class="rp-head"><div><h1>${e(carName(c))}</h1><p>Histórico do veículo</p></div>
+      <div class="rp-gen">Gerado a ${U.dateLong(U.todayISO())}<br>com a app Vitas</div></header>
+    <section class="rp-car">${o.photo && safePhoto(c.photo) ? `<img src="${safePhoto(c.photo)}" alt="">` : ''}
+      <table class="rp-spec">${spec.map(([k, v]) => `<tr><th>${k}</th><td>${e(v)}</td></tr>`).join('')}</table></section>
+    <section class="rp-sum">
+      <div><small>Manutenções registadas</small><b>${maint.length}</b></div>
+      ${maint.length ? `<div><small>Desde</small><b>${dd(maint[0].date)}</b></div>` : ''}
+      ${o.costs && maint.length ? `<div><small>Investido em manutenção</small><b>${U.eur(sum(maint, 'cost'))}</b></div>` : ''}
+      ${cons ? `<div><small>Consumo médio</small><b>${cons}</b></div>` : ''}
+      ${kms.length > 1 ? `<div><small>Km acompanhados na app</small><b>${U.km(Math.max(...kms) - Math.min(...kms))}</b></div>` : ''}
+    </section>
+    <h2>Manutenções</h2>
+    ${maint.length ? `<table class="rp-tab"><thead><tr><th>Data</th><th>Km</th><th>Tipo</th><th>Descrição</th><th>Oficina</th>${o.costs ? '<th class="r">Custo</th>' : ''}</tr></thead>
+      <tbody>${maint.map((m) => `<tr><td>${dd(m.date)}</td><td>${m.km ? U.num(m.km, 0) : '—'}</td><td>${MAINT_CATS[m.category]?.label || ''}</td>
+        <td>${e(m.desc || MAINT_CATS[m.category]?.label || '')}${m.notes ? `<br><small>${e(m.notes)}</small>` : ''}</td><td>${e(m.shop || '')}</td>${o.costs ? `<td class="r">${U.eur(m.cost)}</td>` : ''}</tr>`).join('')}</tbody></table>`
+      : '<p class="rp-none">Sem manutenções registadas.</p>'}
+    ${insp.length ? `<h2>Inspeções feitas</h2><p>${insp.map((r) => dd(r.doneAt)).join(' · ')}</p>` : ''}
+    <footer class="rp-foot">Dados introduzidos pelo dono do carro na app Vitas.</footer>
+  </div>`;
+  let box = document.getElementById('print');
+  if (!box) { box = document.createElement('div'); box.id = 'print'; document.body.appendChild(box); }
+  box.innerHTML = html;
+  const clean = () => { document.body.classList.remove('printing'); box.innerHTML = ''; };
+  document.body.classList.add('printing');
+  window.addEventListener('afterprint', clean, { once: true });
+  try { window.print(); } catch { toast('Este browser não deixa imprimir'); clean(); }
+}
+
 function shareRow(c) {
   if (!sync.configured()) return '';
   const on = shareOf(c).on;
-  return `<h4 class="section">Amigos</h4>
-    <div class="card list"><button class="item" data-action="share-car" data-id="${c.id}">${tile('user', on ? '#34C759' : '#8E8E93')}
+  const fam = c.family;
+  const famSub = !fam ? 'Partilha com edição: tu e a família registam no mesmo carro.'
+    : fam.role === 'member' ? 'És membro: o que registares aqui fica para todos.' : 'Partilhado com edição. Toca para gerir quem pode registar.';
+  return `<h4 class="section">Amigos e família</h4>
+    <div class="card list">
+    ${isMemberCar(c) ? '' : `<button class="item" data-action="share-car" data-id="${c.id}">${tile('user', on ? '#34C759' : '#8E8E93')}
       <span class="item-main"><b>Partilhar com amigos</b><small class="wrap">${shareSummary(c)}</small></span>
-      <em class="pill ${on ? '' : 'gray'}">${on ? 'Ligado' : 'Desligado'}</em></button></div>`;
+      <em class="pill ${on ? '' : 'gray'}">${on ? 'Ligado' : 'Desligado'}</em></button>`}
+    <button class="item" data-action="family-car" data-id="${c.id}">${tile('users', fam ? '#FF9500' : '#8E8E93')}
+      <span class="item-main"><b>Carro de família</b><small class="wrap">${famSub}</small></span>
+      <em class="pill ${fam ? '' : 'gray'}">${fam ? (fam.role === 'member' ? 'Membro' : 'Ligado') : 'Desligado'}</em></button>
+    </div>`;
+}
+
+// Carro de família: escolher que amigos podem registar neste carro
+async function familySheet(c) {
+  if (!loggedIn()) { toast('Cria conta ou entra para partilhares com a família'); return; }
+  const uid = sync.state.user.id;
+  openSheet({ title: 'Carro de família', body: '<div class="center"><div class="spinner"></div></div>', submit: '' });
+  const seq = sheetSeq;
+  let friends, current = [];
+  try {
+    friends = (await social.listFriendships(uid)).filter((f) => f.status === 'accepted');
+    if (c.family?.role === 'owner') current = await family.members(c.id);
+  } catch (e) {
+    if (seq === sheetSeq) openSheet({ title: 'Carro de família', body: `<div class="card note">${icon('info', 'muted')}<p>${U.esc(authError(e))}</p></div>`, still: true, submit: '' });
+    return;
+  }
+  if (seq !== sheetSeq || !$('#sheet').classList.contains('open')) return;
+  const nameOf = (id) => { const f = friends.find((x) => x.otherId === id); return f ? (f.other.display_name || '@' + f.other.username) : 'Outra pessoa'; };
+  if (isMemberCar(c)) {
+    openSheet({
+      title: 'Carro de família', still: true, submit: 'Sair deste carro',
+      body: `<div class="card note">${icon('users', 'muted')}<p>Este carro é de <b>${U.esc(nameOf(c.family.owner))}</b>. Tu e os outros membros podem registar abastecimentos, manutenções, despesas e lembretes, e todos veem tudo.</p></div>
+        <p class="group-foot">Se saíres, deixas de ver o carro neste telemóvel. Os registos continuam para os outros.</p>`,
+      onSubmit: () => {
+        if (!confirm('Sair deste carro de família?')) return false;
+        family.leave(c.id, uid).then(() => scheduleFamily(0)).catch(() => toast('Sem ligação: tenta mais tarde'));
+        for (const k of family.REC_KEYS) S[k] = S[k].filter((x) => x.carId !== c.id);
+        S.cars = S.cars.filter((x) => x.id !== c.id);
+        if (S.activeCarId === c.id) S.activeCarId = S.cars[0]?.id || null;
+        commit();
+        toast('Saíste do carro');
+      }
+    });
+    return;
+  }
+  const body = friends.length
+    ? group(friends.map((f) => row(U.esc(f.other.display_name || '@' + f.other.username), toggle(`m_${f.otherId}`, current.includes(f.otherId)))).join(''),
+      'Quem escolheres vê este carro na app e pode registar nele (abastecimentos, manutenções, despesas e lembretes). Para tirar o acesso, desliga a pessoa.', 'Quem pode registar')
+    : `<div class="card note">${icon('info', 'muted')}<p>Ainda não tens amigos na Vitas. Adiciona primeiro a pessoa em <b>Perfil → Amigos</b>, e depois volta aqui.</p></div>`;
+  openSheet({
+    title: 'Carro de família', still: true, submit: friends.length ? 'Guardar' : '',
+    body: `<div class="card note">${icon('users', 'muted')}<p>Com o carro de família, tu e quem escolheres registam no <b>mesmo carro</b>. Ideal para o carro que se usa em casa.</p></div>` + body,
+    onSubmit: !friends.length ? null : (d) => {
+      const ids = friends.map((f) => f.otherId).filter((id) => d[`m_${id}`]);
+      (async () => {
+        try {
+          if (!ids.length) {
+            if (c.family) await family.unshare(c.id);
+            delete c.family;
+            toast('O carro deixou de ser de família');
+          } else {
+            c.updatedAt = c.updatedAt || Date.now();
+            await family.share(S, uid, c.id, ids);
+            c.family = { role: 'owner', owner: uid };
+            toast(`Partilhado com ${ids.length} ${ids.length === 1 ? 'pessoa' : 'pessoas'}`);
+          }
+          commit();
+          scheduleFamily(0);
+        } catch (e) { toast(authError(e)); }
+      })();
+    }
+  });
 }
 
 // Folha só com as opções de partilha de um carro
@@ -2271,6 +2820,38 @@ function recapData(year) {
   };
 }
 
+// Novidades da versão: aparece uma vez; depois de aberto ou fechado não volta
+const NEWS_VER = '3.0';
+const NEWS = [
+  ['euro', EXP_COLOR, 'Outras despesas', 'Portagens, estacionamento, lavagens, seguro, IUC, multas… Entram no custo total e no custo por km. Toca em + na Manutenção.'],
+  ['receipt', '#8E8E93', 'Fotos das faturas', 'Em cada manutenção podes guardar fotos das faturas, na tua conta.'],
+  ['drop', '#FF9F0A', 'Lembretes por quilómetros', 'Óleo, pneus, correia ou revisão “aos X km”. A app avisa quando faltarem 1000 km e avança sozinha quando registas a manutenção.'],
+  ['gauge', '#30B0C7', 'Autonomia, previsão e postos', 'Em Consumos: quantos km dá um depósito, quanto vais gastar este mês e qual o posto mais barato para ti.'],
+  ['users', '#FF9500', 'Carro de família', 'Partilha um carro com edição: tu e a família registam no mesmo carro. No separador Carro → Amigos e família.'],
+  ['print', '#34C759', 'Relatório para venda', 'Um PDF com o histórico do carro para mostrar a quem o compra.'],
+  ['table', '#007AFF', 'Exportar para Excel', 'Todos os registos numa tabela, em Perfil → Cópia de segurança.']
+];
+function newsBanner() {
+  if (!S.cars.length || S.settings.newsSeen === NEWS_VER) return '';
+  return `<div class="card recap-banner news-banner">
+    <button class="recap-open" data-action="news">
+      <span class="recap-badge">${NEWS_VER}</span>
+      <span><b>Novidades da Vitas ${NEWS_VER}</b><small>Despesas, faturas, lembretes por km, carro de família e mais.</small></span>
+      ${icon('chevronRight', 'sm')}
+    </button>
+    <button class="recap-x" data-action="news-hide" aria-label="Fechar">×</button>
+  </div>`;
+}
+function newsSheet() {
+  S.settings.newsSeen = NEWS_VER;
+  save(S);
+  render();
+  openSheet({
+    title: `Novidades ${NEWS_VER}`,
+    body: `<div class="group">${NEWS.map(([ic, col, t, d]) => `<div class="row news-row">${tile(ic, col)}<span><b>${t}</b><small>${d}</small></span></div>`).join('')}</div>`
+  });
+}
+
 function recapBanner() {
   const y = recapYear();
   // Some depois de o recap ser visto (ou escondido); continua disponível no Perfil
@@ -2435,11 +3016,11 @@ async function checkNotify() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const today = U.todayISO();
   if (S.settings.lastNotify === today) return;
-  const due = activeReminders().filter((r) => U.daysUntil(r.dueDate) <= 7);
+  const due = activeReminders().filter((r) => remStatus(r).soon);
   if (!due.length) return;
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.ready.catch(() => null) : null;
   for (const r of due) {
-    const body = `${carName(carById(r.carId))} · ${U.relDays(U.daysUntil(r.dueDate))}`;
+    const body = `${carName(carById(r.carId))} · ${remStatus(r).pill}`;
     try {
       if (reg) await reg.showNotification(remTitle(r), { body, icon: 'icons/icon-192.png', tag: r.id });
       else new Notification(remTitle(r), { body });
@@ -2447,6 +3028,49 @@ async function checkNotify() {
   }
   S.settings.lastNotify = today;
   save(S);
+}
+
+// Partilha (iPhone/Android) ou descarrega um ficheiro
+async function shareFile(file, title) {
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    await navigator.share({ files: [file], title });
+  } else {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+}
+
+// Todos os registos numa tabela que abre no Excel / Numbers / Google Sheets
+async function exportCSV() {
+  const n = (v, d = 2) => (v == null || v === '' || isNaN(+v) ? '' : (+v).toFixed(d).replace('.', ','));
+  const dt = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+  const q = (v) => { const t = String(v ?? ''); return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const rows = [['Tipo', 'Carro', 'Matrícula', 'Data', 'Km', 'Categoria', 'Descrição / Posto', 'Quantidade', 'Unidade', 'Preço unitário (€)', 'Total (€)', 'Notas']];
+  for (const c of S.cars) {
+    const base = [carName(c), c.plate || ''];
+    for (const f of fuelOf(c.id)) {
+      const el = f.kind === 'elec';
+      rows.push([el ? 'Carregamento' : 'Abastecimento', ...base, f.date, f.km ?? '', el ? CHARGE_TYPES[f.chargeType] || '' : f.fuelType || '',
+        f.station || '', n(f.liters), el ? 'kWh' : 'L', n(f.pricePerL, 3), n(f.total), [f.full ? 'cheio' : el ? '' : 'parcial', f.notes].filter(Boolean).join(' · ')]);
+    }
+    for (const m of maintOf(c.id))
+      rows.push(['Manutenção', ...base, m.date, m.km ?? '', MAINT_CATS[m.category]?.label || '', [m.desc, m.shop].filter(Boolean).join(' · '), '', '', '', n(m.cost), m.notes || '']);
+    for (const e of expOf(c.id))
+      rows.push(['Outra despesa', ...base, e.date, '', EXP_CATS[e.category]?.label || '', e.desc || '', '', '', '', n(e.amount), e.notes || '']);
+  }
+  const head = rows.shift();
+  rows.sort((a, b) => a[1].localeCompare(b[1]) || String(b[3]).localeCompare(String(a[3])));
+  rows.forEach((r) => { r[3] = dt(r[3]); });
+  const csv = '\ufeff' + [head, ...rows].map((r) => r.map(q).join(';')).join('\r\n');
+  const file = new File([csv], `vitas-registos-${U.todayISO()}.csv`, { type: 'text/csv' });
+  try { await shareFile(file, 'Registos Vitas'); toast('Tabela exportada'); }
+  catch (e) { if (e.name !== 'AbortError') toast('Não foi possível exportar'); }
 }
 
 async function exportBackup() {
@@ -2547,17 +3171,23 @@ const actions = {
   energy: (el) => { ui.energy = el.dataset.mode; render(); },
   'price-key': (el) => { ui[el.dataset.mode] = el.dataset.key; render(); },
   recap: () => recapSheet(),
+  news: () => newsSheet(),
+  'news-hide': () => { S.settings.newsSeen = NEWS_VER; save(S); render(); },
   'recap-hide': () => { S.settings.recapHidden = recapYear(); save(S); render(); toast('Encontras o recap no Perfil'); },
   'add-maint': () => maintForm(),
+  'add-exp': () => expenseForm(),
+  'edit-exp': (el) => expenseForm(S.expenses.find((x) => x.id === el.dataset.id)),
   'edit-maint': (el) => maintForm(S.maint.find((x) => x.id === el.dataset.id)),
   'add-rem': (el) => remForm(null, el?.dataset?.type),
   'edit-rem': (el) => remForm(S.reminders.find((x) => x.id === el.dataset.id)),
   'done-rem': (el) => markDone(S.reminders.find((x) => x.id === el.dataset.id)),
   'cal-rem': (el) => { const r = S.reminders.find((x) => x.id === el.dataset.id); openICS([remEvent(r)], `vitas-${r.type}.ics`); },
-  'cal-all': () => openICS(activeReminders().map(remEvent), 'vitas-lembretes.ics'),
+  'cal-all': () => openICS(activeReminders().filter((r) => !r.dueKm).map(remEvent), 'vitas-lembretes.ics'),
   'toggle-done': () => { ui.showDone = !ui.showDone; render(); },
   notif: () => enableNotifs(),
   export: () => exportBackup(),
+  report: (el) => reportSheet(carById(el.dataset.id)),
+  'export-csv': () => exportCSV(),
   import: () => $('#importInput').click(),
   install: () => install(),
   'install-help': () => installHelp(),
@@ -2568,6 +3198,7 @@ const actions = {
   'sync-now': () => sync.syncNow(),
   'change-pass': () => newPasswordSheet(),
   friends: () => friendsSheet(),
+  'family-car': (el) => familySheet(carById(el.dataset.id)),
   'delete-account': () => deleteAccountSheet(),
   'share-car': (el) => shareSheet(carById(el.dataset.id)),
   wipe: () => {
@@ -2599,7 +3230,7 @@ $('#addBtn').addEventListener('click', () => {
   if (!car()) return carForm();
   const c = car();
   const addEnergy = isEV(c) ? chargeForm : isPHEV(c) ? energyChooser : fuelForm;
-  ({ car: quickAdd, fuel: addEnergy, maint: maintForm, rem: remForm, profile: carForm })[ui.tab]();
+  ({ car: quickAdd, fuel: addEnergy, maint: maintChooser, rem: remForm, profile: carForm })[ui.tab]();
 });
 document.addEventListener('input', (e) => e.target.closest('.row')?.classList.remove('err'));
 
@@ -2679,6 +3310,8 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 checkNotify();
+// Enquanto a app está aberta, vê de minuto a minuto se há registos novos no carro de família
+setInterval(() => { if (document.visibilityState === 'visible' && S.cars.some((c) => c.family)) scheduleFamily(0); }, 60000);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { render(); checkNotify(); sync.syncNow(); refreshFriendCount(); }
+  if (document.visibilityState === 'visible') { render(); checkNotify(); sync.syncNow(); refreshFriendCount(); scheduleFamily(300); }
 });

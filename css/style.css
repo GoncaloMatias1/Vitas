@@ -597,6 +597,7 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
 /* ---------- Elétricos e híbridos plug-in ---------- */
 form[data-energy="fuel"] .only-elec, form[data-energy="elec"] .only-fuel { display: none; }
+form[data-mode="date"] .only-km, form[data-mode="km"] .only-date { display: none; }
 .group .only-fuel > .row::before, .group .only-elec > .row::before, .group > div + .row::before {
   content: ""; position: absolute; top: 0; left: 14px; right: 0; height: 0.5px; background: var(--sep);
 }
@@ -771,3 +772,67 @@ a.item { color: inherit; text-decoration: none; }
 .g8 { background: linear-gradient(145deg, #1C1C1E, #FF3B30); }
 
 .plate-hint { align-self: flex-start; font-size: 12.5px; color: var(--accent); text-align: left; line-height: 1.3; margin-top: 2px; }
+
+/* ---------- Postos e previsão ---------- */
+.stations .st-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; }
+.stations .st-row + .st-row { border-top: 0.5px solid var(--sep); }
+.stations .st-row b { display: block; font-size: 15px; font-weight: 600; }
+.stations .st-row small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+.stations .st-side { display: flex; align-items: center; gap: 8px; flex: none; }
+.stations .st-side b { font-size: 15px; }
+.pill.green { background: rgba(52,199,89,.16); color: #248A3D; }
+@media (prefers-color-scheme: dark) { .pill.green { color: #30D158; } }
+.hint.wide { max-width: none; }
+.forecast .fc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.forecast .fc small { display: block; color: var(--muted); font-size: 12px; }
+.forecast .fc b { display: block; font-size: 17px; font-weight: 700; margin-top: 3px; }
+
+/* ---------- Relatório para venda (só na impressão / PDF) ---------- */
+#print { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html, body { position: static !important; height: auto !important; overflow: visible !important; background: #fff !important; color: #111 !important; }
+  body > *:not(#print) { display: none !important; }
+  #print { display: block !important; }
+  .rp { font: 11pt/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #111; }
+  .rp-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #E8261E; padding-bottom: 8px; margin-bottom: 14px; }
+  .rp-head h1 { margin: 0; font-size: 22pt; }
+  .rp-head p { margin: 2px 0 0; color: #666; }
+  .rp-gen { text-align: right; color: #666; font-size: 9pt; }
+  .rp-car { display: flex; gap: 16px; align-items: flex-start; }
+  .rp-car img { width: 60mm; height: auto; border-radius: 8px; }
+  .rp-spec { border-collapse: collapse; flex: 1; }
+  .rp-spec th { text-align: left; color: #666; font-weight: 500; padding: 3px 12px 3px 0; width: 38%; }
+  .rp-spec td { padding: 3px 0; font-weight: 600; }
+  .rp-sum { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+  .rp-sum div { border: 1px solid #ddd; border-radius: 8px; padding: 8px 12px; min-width: 32mm; }
+  .rp-sum small { display: block; color: #666; font-size: 8.5pt; }
+  .rp-sum b { font-size: 12pt; }
+  .rp h2 { font-size: 13pt; margin: 18px 0 6px; }
+  .rp-tab { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  .rp-tab th { text-align: left; background: #F2F2F7; padding: 5px 6px; }
+  .rp-tab td { padding: 5px 6px; border-bottom: 1px solid #e5e5ea; vertical-align: top; }
+  .rp-tab small { color: #666; }
+  .rp-tab tr { break-inside: avoid; }
+  .rp .r { text-align: right; white-space: nowrap; }
+  .rp-foot { margin-top: 20px; color: #888; font-size: 8.5pt; }
+}
+
+/* ---------- Faturas ---------- */
+.inv { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 4px; }
+.inv-th { position: relative; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; background: var(--fill); cursor: pointer; }
+.inv-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.inv-th.err::after { content: "!"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.inv-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; line-height: 20px; text-align: center; }
+.inv-add { width: 76px; height: 76px; border-radius: 12px; border: 1.5px dashed var(--sep); color: var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; background: var(--glass-strong); }
+.inv-add .ico { width: 20px; height: 20px; }
+.inv-view { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.92); display: grid; place-items: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 12px calc(env(safe-area-inset-bottom, 0px) + 20px); }
+.inv-view img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+.ico.xs { width: 12px; height: 12px; vertical-align: -1px; }
+
+/* ---------- Novidades ---------- */
+.news-banner { background: linear-gradient(120deg, #5856D6, #007AFF 55%, #30B0C7); }
+.news-row { gap: 12px; align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
+.news-row > span:not(.tile) { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.news-row b { font-size: 15px; }
+.news-row small { color: var(--muted); font-size: 13px; line-height: 1.35; white-space: normal; }
