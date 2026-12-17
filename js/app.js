@@ -551,6 +551,100 @@ function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart">${out}</svg>`;
 }
 
+// ------------------------------------------------------------------
+// Quilómetros por mês (separador Carro)
+// ------------------------------------------------------------------
+// A partir das leituras do conta-km (abastecimentos e manutenções), calcula os
+// km feitos em cada mês. Entre duas leituras assume-se um ritmo constante.
+function kmByMonth(c) {
+  const byDay = new Map();
+  for (const x of [...fuelOf(c.id), ...maintOf(c.id)]) {
+    if (!x.date || !(+x.km > 0)) continue;
+    byDay.set(x.date, Math.max(byDay.get(x.date) || 0, +x.km));
+  }
+  // leituras ordenadas e sempre a subir (ignora enganos para trás)
+  const pts = [];
+  [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).forEach(([d, km]) => {
+    if (!pts.length || km >= pts[pts.length - 1].km) pts.push({ t: U.fromISO(d).getTime(), km });
+  });
+  if (pts.length < 2 || pts[pts.length - 1].km === pts[0].km) return [];
+  const odo = (t) => {
+    if (t <= pts[0].t) return pts[0].km;
+    for (let i = 1; i < pts.length; i++) {
+      if (t <= pts[i].t) {
+        const a = pts[i - 1], b = pts[i];
+        return a.km + ((b.km - a.km) * (t - a.t)) / (b.t - a.t || 1);
+      }
+    }
+    return pts[pts.length - 1].km;
+  };
+  const first = new Date(pts[0].t), last = new Date(pts[pts.length - 1].t);
+  const out = [];
+  for (let m = new Date(first.getFullYear(), first.getMonth(), 1); m <= last; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+    const next = new Date(m.getFullYear(), m.getMonth() + 1, 1);
+    const from = Math.max(m.getTime(), pts[0].t), to = Math.min(next.getTime(), pts[pts.length - 1].t);
+    const key = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
+    out.push({ key, km: Math.max(0, Math.round(odo(to) - odo(from))), partial: from > m.getTime() || to < next.getTime() });
+  }
+  return out;
+}
+
+function kmSvg(data, W) {
+  const H = 180, top = 26, bottom = 22;
+  const n = data.length || 1;
+  const step = W / n;
+  const hi = Math.max(...data.map((d) => d.km), 1) * 1.12;
+  const x = (i) => i * step + step / 2;
+  const y = (v) => top + (1 - v / hi) * (H - top - bottom);
+  const best = data.reduce((b, d, i) => (d.km > data[b].km ? i : b), 0);
+  const gid = `kmg${++barSeq}`;
+  // curva suave (Catmull-Rom) e área por baixo
+  const P = data.map((d, i) => [x(i), y(d.km)]);
+  let path = `M${P[0][0]},${P[0][1]}`;
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, Math.min(H - bottom, p1[1] + (p2[1] - p0[1]) / 6)];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, Math.min(H - bottom, p2[1] - (p3[1] - p1[1]) / 6)];
+    path += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`;
+  }
+  const area = `${path} L${P[P.length - 1][0]},${H - bottom} L${P[0][0]},${H - bottom} Z`;
+  // o mês atual ainda não acabou: o último troço fica tracejado
+  const lastPartial = data.length > 1 && data[data.length - 1].partial;
+  const tail = lastPartial ? `M${P[P.length - 2][0]},${P[P.length - 2][1]} L${P[P.length - 1][0]},${P[P.length - 1][1]}` : '';
+  let out = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--accent)" stop-opacity="0.28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area}" fill="url(#${gid})"/>
+    <path d="${lastPartial ? path.slice(0, path.lastIndexOf(' C')) : path}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${tail ? `<path d="${tail}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round" opacity="0.7"/>` : ''}`;
+  data.forEach((d, i) => {
+    const top1 = i === best;
+    out += `<circle cx="${x(i)}" cy="${y(d.km)}" r="${top1 ? 5.5 : 3.5}" fill="${top1 ? 'var(--accent)' : 'var(--bg)'}" stroke="var(--accent)" stroke-width="2"/>`;
+    out += `<text x="${x(i)}" y="${y(d.km) - 10}" class="cv${top1 ? ' best' : ''}">${d.km >= 1000 ? U.num(d.km / 1000, 1) + 'k' : U.num(d.km, 0)}</text>`;
+    const now = lastPartial && i === data.length - 1;
+    out += `<text x="${x(i)}" y="${H - 6}" class="cl">${now ? 'até agora' : U.monthShort(d.key) + (d.key.endsWith('-01') || i === 0 ? ' ' + d.key.slice(2, 4) : '')}</text>`;
+  });
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart">${out}</svg>`;
+}
+
+function kmCard(c) {
+  const data = kmByMonth(c);
+  if (data.length < 2) return '';
+  const full = data.filter((d) => !d.partial);
+  const ref = full.length ? full : data;
+  const best = ref.reduce((b, d) => (d.km > b.km ? d : b), ref[0]);
+  const avg = ref.reduce((a, d) => a + d.km, 0) / ref.length;
+  const y = String(new Date().getFullYear());
+  const thisYear = data.filter((d) => d.key.startsWith(y)).reduce((a, d) => a + d.km, 0);
+  return `<div class="card chart-card km-card"><h4>Quilómetros por mês<span class="legend">km</span></h4>
+    ${chartSlot((W) => kmSvg(data, W), data.length)}
+    <div class="km-sum">
+      <div><small>Mês com mais km</small><b class="cap">${U.monthLabel(best.key)}</b><em>${U.km(best.km)}</em></div>
+      <div><small>Média por mês</small><b>${U.km(Math.round(avg))}</b></div>
+      <div><small>Em ${y}</small><b>${U.km(thisYear)}</b></div>
+    </div>
+  </div>`;
+}
+
 function backupBanner() {
   if (loggedIn()) return '';
   const hasData = S.fuel.length + S.maint.length >= 3;
@@ -730,6 +824,7 @@ function viewCar(c) {
       <div class="card stat"><small>Custo por km</small><b>${perKm == null ? '—' : U.num(perKm, 2) + ' €/km'}</b></div>
     </div>
     ${monthlyCard(c, ['fuel', 'elec', 'maint', 'exp'], 'Quanto o carro custa por mês')}
+    ${kmCard(c)}
     <h4 class="section">Prazos</h4>
     <div class="card list">${deadlines}</div>
     ${shareRow(c)}
@@ -1181,7 +1276,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.0.4</p>`;
+  <p class="foot">Vitas 3.1</p>`;
   return split(a, b);
 }
 

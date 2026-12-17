@@ -843,3 +843,11 @@ a.item { color: inherit; text-decoration: none; }
 /* ---------- Descontos nos abastecimentos ---------- */
 [data-disc="none"] .only-disc { display: none; }
 .item-main small.disc { color: var(--green); font-weight: 600; }
+
+/* ---------- Quilómetros por mês ---------- */
+.chart .cv.best { font-size: 10.5px; font-weight: 800; fill: var(--accent); }
+.km-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; padding-top: 12px; border-top: 0.5px solid var(--sep); }
+.km-sum small { display: block; color: var(--muted); font-size: 12px; }
+.km-sum b { display: block; font-size: 16px; font-weight: 700; margin-top: 2px; }
+.km-sum b.cap::first-letter { text-transform: uppercase; }
+.km-sum em { display: block; font-style: normal; color: var(--accent); font-weight: 600; font-size: 13px; }
