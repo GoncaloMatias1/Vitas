@@ -703,6 +703,7 @@ function viewCar(c) {
       <div class="card stat"><small>Gasto total</small><b>${U.eur(fuelT + maintT)}</b></div>
       <div class="card stat"><small>Custo por km</small><b>${perKm == null ? '—' : U.num(perKm, 2) + ' €/km'}</b></div>
     </div>
+    ${monthlyCard(c, ['fuel', 'elec', 'maint', 'exp'], 'Quanto o carro custa por mês')}
     <h4 class="section">Prazos</h4>
     <div class="card list">${deadlines}</div>
     ${shareRow(c)}
@@ -774,6 +775,40 @@ function forecastCard(c) {
   </div>`;
 }
 
+// Gastos por mês, em barras empilhadas. kinds: que tipos de gasto entram.
+//  Consumos -> só combustível/eletricidade; Manutenção -> manutenção + outras;
+//  Carro -> tudo (o custo total do carro, mês a mês)
+function monthlyCard(c, kinds, title) {
+  const srcs = {
+    fuel: usesFuel(c) && { arr: liquidOf(c.id), f: 'total', color: 'var(--accent)', label: 'Combustível' },
+    elec: usesElec(c) && { arr: elecOf(c.id), f: 'total', color: 'var(--green)', label: 'Eletricidade' },
+    maint: { arr: maintOf(c.id), f: 'cost', color: 'var(--blue)', label: 'Manutenção' },
+    exp: { arr: expOf(c.id), f: 'amount', color: EXP_COLOR, label: 'Outras' }
+  };
+  const used = kinds.map((k) => srcs[k]).filter((x) => x && x.arr.length);
+  if (!used.length) return '';
+  // Todos os meses desde o primeiro registo (mínimo 6), para deslizar para trás
+  const firstDate = used.flatMap((x) => x.arr.map((r) => r.date)).sort()[0] || U.todayISO();
+  const months = [];
+  const now = new Date();
+  const f0 = U.fromISO(firstDate);
+  let mStart = new Date(f0.getFullYear(), f0.getMonth(), 1);
+  const minStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+  if (mStart > minStart) mStart = minStart;
+  for (let m = mStart; m <= now; m = new Date(m.getFullYear(), m.getMonth() + 1, 1))
+    months.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`);
+  const sumMonth = (arr, key, field) => sum(arr.filter((x) => x.date.startsWith(key)), field);
+  const monthly = months.map((k) => ({
+    label: U.monthShort(k) + (k.endsWith('-01') ? ` ${k.slice(2, 4)}` : ''),
+    parts: used.map((x) => ({ v: sumMonth(x.arr, k, x.f), color: x.color }))
+  }));
+  const legend = used.length > 1 ? used.map((x) => `<i style="background:${x.color}"></i>${x.label}`).join(' ') : '';
+  return `<div class="card chart-card"><h4>${title}
+    <span class="legend">${legend}</span></h4>
+    ${chartSlot((W) => barsSvg(monthly, W, { fmt: (v) => U.num(v, 0) }), monthly.length)}
+  </div>`;
+}
+
 function viewFuel(c) {
   const modes = [];
   if (usesFuel(c)) modes.push('fuel');
@@ -801,34 +836,6 @@ function viewFuel(c) {
   // Autonomia com um depósito cheio (ou bateria cheia), pelo consumo médio
   const cap = elec ? +c.battery : +c.tank;
   const autonomy = st.avg && cap ? (cap / st.avg) * 100 : null;
-
-  // Todos os meses desde o primeiro registo (mínimo 6), para deslizar para trás
-  const firstDate = [...all, ...maintOf(c.id)].map((x) => x.date).sort()[0] || U.todayISO();
-  const months = [];
-  const now = new Date();
-  const f0 = U.fromISO(firstDate);
-  let mStart = new Date(f0.getFullYear(), f0.getMonth(), 1);
-  const minStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-  if (mStart > minStart) mStart = minStart;
-  for (let m = mStart; m <= now; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
-    months.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`);
-  }
-  const sumMonth = (arr, key, field) => sum(arr.filter((x) => x.date.startsWith(key)), field);
-  const monthly = months.map((k) => ({
-    label: U.monthShort(k) + (k.endsWith('-01') ? ` ${k.slice(2, 4)}` : ''),
-    parts: [
-      ...(usesFuel(c) ? [{ v: sumMonth(liquidOf(c.id), k, 'total'), color: 'var(--accent)' }] : []),
-      ...(usesElec(c) ? [{ v: sumMonth(elecOf(c.id), k, 'total'), color: 'var(--green)' }] : []),
-      { v: sumMonth(maintOf(c.id), k, 'cost'), color: 'var(--blue)' },
-      { v: sumMonth(expOf(c.id), k, 'amount'), color: EXP_COLOR }
-    ]
-  }));
-  const legend = [
-    usesFuel(c) ? '<i style="background:var(--accent)"></i>Combustível' : '',
-    usesElec(c) ? '<i style="background:var(--green)"></i>Eletricidade' : '',
-    '<i style="background:var(--blue)"></i>Manutenção',
-    expOf(c.id).length ? `<i style="background:${EXP_COLOR}"></i>Outras` : ''
-  ].join(' ');
 
   const color = elec ? 'var(--green)' : 'var(--accent)';
   const series = st.series.map((p) => ({
@@ -877,10 +884,7 @@ function viewFuel(c) {
   ${priceCard(list, elec)}
   ${forecastCard(c)}
   ${elec ? '' : stationsCard(list)}
-  <div class="card chart-card"><h4>Gastos mensais
-    <span class="legend">${legend}</span></h4>
-    ${chartSlot((W) => barsSvg(monthly, W, { fmt: (v) => U.num(v, 0) }), monthly.length)}
-  </div>`;
+  ${monthlyCard(c, ['fuel', 'elec'], 'Gasto mensal em energia')}`;
   return split(a, rows);
 }
 
@@ -1019,7 +1023,8 @@ function viewMaint(c) {
       <span class="cat-main"><span><b>${x.label}</b><em>${U.eur(x.sum)}</em></span>
         <i class="meter"><i style="width:${(x.sum / maxCat) * 100}%;background:${x.color}"></i></i></span>
     </div>`).join('')}
-  </div>`;
+  </div>
+  ${monthlyCard(c, ['maint', 'exp'], 'Gasto mensal em manutenção')}`;
   return split(a, rows);
 }
 
@@ -1148,7 +1153,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.0</p>`;
+  <p class="foot">Vitas 3.0.1</p>`;
   return split(a, b);
 }
 
