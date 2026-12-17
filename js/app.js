@@ -79,8 +79,9 @@ const REM_TYPES = {
   correia: { label: 'Correia de distribuição', icon: 'gear', color: '#8E8E93' },
   outro: { label: 'Outro', icon: 'bell', color: '#FF2D55' }
 };
-// Intervalos habituais (km) para os lembretes por quilómetros
-const KM_DEFAULTS = { oleo: 15000, revisao: 20000, pneus: 40000, correia: 100000 };
+// Intervalos habituais: o que vier primeiro (km ou tempo)
+const KM_DEFAULTS = { oleo: 15000, revisao: 20000, pneus: 40000, correia: 60000 };
+const TIME_DEFAULTS = { oleo: 'yearly', revisao: 'yearly', pneus: 'y5', correia: 'y5' };
 
 const REPEATS = {
   none: 'Não repete',
@@ -88,9 +89,13 @@ const REPEATS = {
   quarterly: 'De 3 em 3 meses',
   semiannual: 'De 6 em 6 meses',
   yearly: 'Todos os anos',
-  biennial: 'De 2 em 2 anos'
+  biennial: 'De 2 em 2 anos',
+  y3: 'De 3 em 3 anos',
+  y4: 'De 4 em 4 anos',
+  y5: 'De 5 em 5 anos',
+  y10: 'De 10 em 10 anos'
 };
-const REPEAT_MONTHS = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, biennial: 24 };
+const REPEAT_MONTHS = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, biennial: 24, y3: 36, y4: 48, y5: 60, y10: 120 };
 const CATEGORIES = { passageiros: 'Ligeiro de passageiros', mercadorias: 'Ligeiro de mercadorias' };
 const GEARBOX = { '': '—', manual: 'Manual', auto: 'Automática' };
 const DRIVE = { '': '—', fwd: 'Dianteira', rwd: 'Traseira', awd: '4x4 / integral' };
@@ -132,6 +137,14 @@ function kmPerDay(c) {
   const days = (d1 - d0) / 86400000;
   return days >= 20 && k1 > k0 ? (k1 - k0) / days : null;
 }
+// 'date' (numa data), 'km' (aos quilómetros) ou 'both' (o que vier primeiro)
+const remMode = (r) => r.mode || (r.dueKm ? 'km' : 'date');
+// Data efetiva (para ordenar): no "o que vier primeiro", a mais cedo das duas
+function effDate(r) {
+  if (remMode(r) !== 'both') return r.dueDate || '9999';
+  const k = kmEstimate(r);
+  return k && k < r.dueDate ? k : r.dueDate;
+}
 const kmLeft = (r) => { const c = carById(r.carId); return c ? r.dueKm - currentKm(c) : null; };
 function kmEstimate(r) {
   const c = carById(r.carId);
@@ -144,12 +157,24 @@ function kmEstimate(r) {
 // Mantém a data estimada dos lembretes por km (serve para ordenar e avisar)
 function refreshKmReminders() {
   for (const r of S.reminders) {
-    if (!r.dueKm || r.done) continue;
+    if (!r.dueKm || r.done || remMode(r) !== 'km') continue;
     r.dueDate = kmEstimate(r) || U.addMonths(U.todayISO(), 12);
   }
 }
 // Texto e cor do estado de um lembrete (por data ou por km)
 function remStatus(r) {
+  if (remMode(r) === 'both') {
+    const left = kmLeft(r);
+    const n = U.daysUntil(r.dueDate);
+    const est = kmEstimate(r);
+    const byKm = left <= 0 || (n >= 0 && est && est < r.dueDate);
+    return {
+      sub: `Aos ${U.km(r.dueKm)} ou a ${U.dateShort(r.dueDate)}`,
+      pill: byKm ? (left < 0 ? `Passou ${U.km(-left)}` : `Faltam ${U.km(left)}`) : U.relDays(n),
+      cls: left < 0 || n < 0 ? 'red' : left <= 1000 || n <= 30 ? 'orange' : 'gray',
+      soon: left <= 1000 || n <= 7
+    };
+  }
   if (r.dueKm) {
     const left = kmLeft(r);
     const est = kmEstimate(r);
@@ -624,7 +649,7 @@ function viewCar(c) {
   const extraTypes = ['oleo', 'pneus', 'correia'].filter((t) => activeReminders().some((x) => x.carId === c.id && x.type === t));
   const deadlines = ['inspecao', ...(isEV(c) ? [] : ['iuc']), 'seguro', 'revisao', ...extraTypes].map((type) => { // elétricos: isentos de IUC
     const t = REM_TYPES[type];
-    const r = activeReminders().filter((x) => x.carId === c.id && x.type === type).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+    const r = activeReminders().filter((x) => x.carId === c.id && x.type === type).sort((a, b) => effDate(a).localeCompare(effDate(b)))[0];
     if (!r)
       return `<button class="item" data-action="add-rem" data-type="${type}">${tile(t.icon, t.color)}
         <span class="item-main"><b>${t.label}</b><small>Sem data definida</small></span><em class="pill">Definir</em></button>`;
@@ -1041,19 +1066,20 @@ function remCard(r) {
       <span class="item-main">
         <b>${U.esc(remTitle(r))}</b>
         <small>${r.done && r.dueKm ? `Aos ${U.km(r.dueKm)}` : st.sub}${S.cars.length > 1 && c ? ' · ' + U.esc(carName(c)) : ''}</small>
-        ${r.dueKm && r.everyKm ? `<small>A cada ${U.km(r.everyKm)}</small>` : r.repeat && r.repeat !== 'none' && !r.dueKm ? `<small>${REPEATS[r.repeat] || ''}</small>` : ''}
+        ${remMode(r) === 'both' ? `<small>${[r.everyKm ? `A cada ${U.km(r.everyKm)}` : '', REPEATS[r.repeat] && r.repeat !== 'none' ? REPEATS[r.repeat].toLowerCase() : ''].filter(Boolean).join(' ou ')}${r.everyKm || r.repeat !== 'none' ? ', o que vier primeiro' : ''}</small>`
+          : r.dueKm && r.everyKm ? `<small>A cada ${U.km(r.everyKm)}</small>` : r.repeat && r.repeat !== 'none' && !r.dueKm ? `<small>${REPEATS[r.repeat] || ''}</small>` : ''}
       </span>
       ${r.done ? `<em class="pill gray">Feito</em>` : `<em class="pill ${st.cls}">${st.pill}</em>`}
     </button>
     ${r.done ? '' : `<div class="rem-actions">
       <button class="btn small" data-action="done-rem" data-id="${r.id}">${icon('check')}Feito</button>
-      ${r.dueKm ? '' : `<button class="btn small" data-action="cal-rem" data-id="${r.id}">${icon('calendar')}Calendário</button>`}
+      ${remMode(r) === 'km' ? '' : `<button class="btn small" data-action="cal-rem" data-id="${r.id}">${icon('calendar')}Calendário</button>`}
     </div>`}
   </div>`;
 }
 
 function viewRem() {
-  const active = activeReminders().sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const active = activeReminders().sort((a, b) => effDate(a).localeCompare(effDate(b)));
   const done = S.reminders.filter((r) => r.done).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
 
   let notif = '';
@@ -1153,7 +1179,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.0.1</p>`;
+  <p class="foot">Vitas 3.0.2</p>`;
   return split(a, b);
 }
 
@@ -1935,8 +1961,12 @@ function maintForm(existing) {
         const r = activeReminders().find((x) => x.carId === c.id && x.type === data.category && x.dueKm);
         if (r) {
           const at = data.km || currentKm(c);
-          if (r.everyKm) { S.reminders.push({ ...r, id: uid(), done: true, doneAt: data.date }); r.dueKm = at + r.everyKm; }
-          else { r.done = true; r.doneAt = data.date; }
+          const months = remMode(r) === 'both' && REPEAT_MONTHS[r.repeat];
+          if (r.everyKm || months) {
+            S.reminders.push({ ...r, id: uid(), done: true, doneAt: data.date });
+            if (r.everyKm) r.dueKm = at + r.everyKm;
+            if (months) r.dueDate = U.addMonths(data.date, months);
+          } else { r.done = true; r.doneAt = data.date; }
         }
       }
       else Object.assign(existing, data);
@@ -1979,16 +2009,16 @@ function remForm(existing, presetType) {
         row('Título', text('title', r.title, 'Opcional')) +
         (S.cars.length > 1 ? row('Carro', select('carId', cars, carId)) : `<input type="hidden" name="carId" value="${carId}">`)
       ) +
-      group(row('Quando', select('mode', { date: 'Numa data', km: 'Aos quilómetros' }, r.dueKm || (isNew && KM_DEFAULTS[type] && type !== 'revisao') ? 'km' : 'date'))) +
+      group(row('Quando', select('mode', { date: 'Numa data', km: 'Aos quilómetros', both: 'O que vier primeiro' }, isNew ? (KM_DEFAULTS[type] ? 'both' : 'date') : remMode(r)))) +
       `<div class="only-date">${group(
-        row('Data limite', date('dueDate', r.dueKm ? '' : r.dueDate || (isNew ? suggestDue(type, carId) : ''))) +
+        row('Data limite', date('dueDate', remMode(r) === 'km' ? '' : r.dueDate || (isNew ? suggestDue(type, carId) : ''))) +
         row('Repetir', select('repeat', REPEATS, r.repeat || 'yearly')),
         'Para inspeção, IUC e seguro, a data é sugerida a partir dos dados do carro.'
       )}</div>` +
       `<div class="only-km">${group(
         row('Aos km', intIn('dueKm', r.dueKm || '', 'Ex.: 190000')) +
         row('Repetir a cada (km)', intIn('everyKm', r.everyKm || '', 'Opcional')),
-        'Ex.: mudança de óleo a cada 15 000 km. A app avisa quando faltarem 1000 km, pelos km dos teus registos.'
+        'Ex.: correia a cada 60 000 km ou 5 anos: escolhe “O que vier primeiro”. A app avisa quando faltarem 1000 km (pelos km dos teus registos) ou quando a data estiver perto.'
       )}</div>` +
       group(`<div class="row block">${area('notes', r.notes)}</div>`),
     onMount: (form) => {
@@ -2009,12 +2039,15 @@ function remForm(existing, presetType) {
       const mode = () => { form.dataset.mode = form.elements.mode.value; };
       // Sugestão de km para óleo, pneus, correia e revisão
       const kmSug = () => {
-        const every = KM_DEFAULTS[form.elements.type.value];
+        const t = form.elements.type.value;
+        const every = KM_DEFAULTS[t];
         const c = carById(form.elements.carId.value);
         if (!isNew || !every || !c) return;
-        if (form.elements.type.value !== 'revisao') form.elements.mode.value = 'km';
+        form.elements.mode.value = 'both';
         form.elements.everyKm.value = every;
         form.elements.dueKm.value = (currentKm(c) || 0) + every;
+        form.elements.repeat.value = TIME_DEFAULTS[t] || 'yearly';
+        form.elements.dueDate.value = U.addMonths(U.todayISO(), REPEAT_MONTHS[TIME_DEFAULTS[t] || 'yearly']);
         mode();
       };
       form.elements.mode.addEventListener('change', mode);
@@ -2025,14 +2058,19 @@ function remForm(existing, presetType) {
     },
     onSubmit: (d, form) => {
       let data;
-      if (d.mode === 'km') {
+      if (d.mode === 'both') {
         const dueKm = U.parseNum(d.dueKm);
         if (!dueKm) return invalid(form, 'dueKm', 'Indica aos quantos km');
-        data = { type: d.type, title: d.title.trim(), carId: d.carId, dueKm, everyKm: U.parseNum(d.everyKm) || null, repeat: 'none', notes: d.notes.trim() };
+        if (!d.dueDate) return invalid(form, 'dueDate', 'Indica a data limite');
+        data = { mode: 'both', type: d.type, title: d.title.trim(), carId: d.carId, dueKm, everyKm: U.parseNum(d.everyKm) || null, dueDate: d.dueDate, repeat: d.repeat, notes: d.notes.trim() };
+      } else if (d.mode === 'km') {
+        const dueKm = U.parseNum(d.dueKm);
+        if (!dueKm) return invalid(form, 'dueKm', 'Indica aos quantos km');
+        data = { mode: 'km', type: d.type, title: d.title.trim(), carId: d.carId, dueKm, everyKm: U.parseNum(d.everyKm) || null, repeat: 'none', notes: d.notes.trim() };
         data.dueDate = kmEstimate(data) || U.addMonths(U.todayISO(), 12);
       } else {
         if (!d.dueDate) return invalid(form, 'dueDate', 'Indica a data limite');
-        data = { type: d.type, title: d.title.trim(), carId: d.carId, dueDate: d.dueDate, repeat: d.repeat, notes: d.notes.trim(), dueKm: null, everyKm: null };
+        data = { mode: 'date', type: d.type, title: d.title.trim(), carId: d.carId, dueDate: d.dueDate, repeat: d.repeat, notes: d.notes.trim(), dueKm: null, everyKm: null };
       }
       if (isNew) S.reminders.push({ id: uid(), done: false, ...data });
       else Object.assign(existing, data, { done: false });
@@ -2055,6 +2093,17 @@ function remForm(existing, presetType) {
 
 function markDone(r) {
   const c = carById(r.carId);
+  if (remMode(r) === 'both') {
+    const months = REPEAT_MONTHS[r.repeat];
+    if (r.everyKm || months) {
+      S.reminders.push({ ...r, id: uid(), done: true, doneAt: U.todayISO() });
+      if (r.everyKm) r.dueKm = (c ? currentKm(c) : r.dueKm) + r.everyKm;
+      if (months) r.dueDate = U.addMonths(U.todayISO(), months);
+      toast(`Feito! Próximo aos ${U.km(r.dueKm)} ou a ${U.dateShort(r.dueDate)}`);
+    } else { r.done = true; r.doneAt = U.todayISO(); toast('Marcado como feito'); }
+    commit();
+    return;
+  }
   if (r.dueKm) {
     if (r.everyKm) {
       S.reminders.push({ ...r, id: uid(), done: true, doneAt: U.todayISO() });
@@ -3187,7 +3236,7 @@ const actions = {
   'edit-rem': (el) => remForm(S.reminders.find((x) => x.id === el.dataset.id)),
   'done-rem': (el) => markDone(S.reminders.find((x) => x.id === el.dataset.id)),
   'cal-rem': (el) => { const r = S.reminders.find((x) => x.id === el.dataset.id); openICS([remEvent(r)], `vitas-${r.type}.ics`); },
-  'cal-all': () => openICS(activeReminders().filter((r) => !r.dueKm).map(remEvent), 'vitas-lembretes.ics'),
+  'cal-all': () => openICS(activeReminders().filter((r) => remMode(r) !== 'km').map(remEvent), 'vitas-lembretes.ics'),
   'toggle-done': () => { ui.showDone = !ui.showDone; render(); },
   notif: () => enableNotifs(),
   export: () => exportBackup(),

@@ -574,7 +574,10 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
   h1 { font-size: 38px; }
   .grid { grid-template-columns: repeat(4, 1fr); }
   .grid .stat.wide { grid-column: span 2; }
-  .stack.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+  /* Cartões da mesma linha com a mesma altura; os botões ficam alinhados em baixo */
+  .stack.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: stretch; }
+  .stack.cols > .card { display: flex; flex-direction: column; }
+  .stack.cols > .card .rem-actions { margin-top: auto; }
   .chart { height: 180px; }
 
   /* Folhas passam a janelas ao centro */

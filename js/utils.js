@@ -68,7 +68,9 @@ export const relDays = (n) => {
   if (n < 0) return `Atrasado ${-n} dias`;
   if (n < 60) return `Faltam ${n} dias`;
   const m = Math.round(n / 30.4);
-  return `Faltam ${m} meses`;
+  if (m < 24) return `Faltam ${m} meses`;
+  const y = Math.round(n / 365.25);
+  return `Faltam ${y} anos`;
 };
 
 // ---------- Regras portuguesas ----------
