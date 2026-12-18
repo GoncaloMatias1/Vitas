@@ -1351,7 +1351,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.5</p>`;
+  <p class="foot">Vitas 3.5.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
   return split(a, b);
 }
 
@@ -3664,21 +3664,6 @@ window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 // ------------------------------------------------------------------
 // Arranque
 // ------------------------------------------------------------------
-// Ecrã de arranque: preto com "Vitas" e o autor; depois um fade curto
-(function splash() {
-  const el = $('#splash');
-  if (!el) return;
-  if (new URLSearchParams(location.search).has('splash')) return; // usado para gerar as imagens de arranque
-  const t0 = performance.now();
-  const hide = () => {
-    const wait = Math.max(0, 500 - (performance.now() - t0));
-    setTimeout(() => {
-      el.classList.add('hide');
-      setTimeout(() => el.remove(), 300);
-    }, wait);
-  };
-  requestAnimationFrame(() => requestAnimationFrame(hide));
-})();
 
 // Alinha os km guardados no carro com os registos (dados antigos)
 S.cars.forEach((c) => bumpKm(c, recordsKm(c)));
@@ -3691,15 +3676,13 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
   // Versão nova instalada: se a app acabou de abrir, recarrega já (ainda com o
   // ecrã de arranque); se não, recarrega da próxima vez que voltares à app.
-  const bootAt = Date.now();
   let hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) { hadController = true; return; } // primeira instalação
-    if (Date.now() - bootAt < 4000 && !$('#sheet').classList.contains('open')) location.reload();
-    else {
-      const onVis = () => { if (document.visibilityState === 'visible') location.reload(); };
-      document.addEventListener('visibilitychange', onVis);
-    }
+    // Recarrega só quando a app sai do ecrã (ao ir para o ecrã principal ou
+    // outra app), para nunca se ver a página a piscar à tua frente.
+    const onHide = () => { if (document.visibilityState === 'hidden') location.reload(); };
+    document.addEventListener('visibilitychange', onHide);
   });
 }
 checkNotify();

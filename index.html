@@ -2,10 +2,10 @@
 <html lang="pt-PT">
 <head>
   <meta charset="utf-8">
-  <!-- Cor de fundo logo no primeiro instante (antes do CSS), para não haver um
-       clarão branco/cinzento entre a imagem de arranque do iPhone e a app -->
+  <!-- Cor de fundo da app logo no primeiro instante (antes do CSS). É a mesma
+       cor das imagens de arranque, por isso a passagem para a app não se nota -->
   <meta name="color-scheme" content="light dark">
-  <style>html{background:#000}</style>
+  <style>html,body{background:#F2F2F7}@media (prefers-color-scheme:dark){html,body{background:#000}}</style>
   <!-- Política de segurança: só corre código da própria app e só fala com o Supabase do projeto -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tralrlccaltkxbwdrtgj.supabase.co wss://tralrlccaltkxbwdrtgj.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -87,13 +87,6 @@
 <body>
   <div class="bg" aria-hidden="true"><span></span><span></span><span></span></div>
 
-  <!-- Ecrã de arranque (igual às imagens de arranque do iPhone, para a passagem ser contínua) -->
-  <div class="splash" id="splash" aria-hidden="true">
-    <div class="splash-mid">
-      <div class="splash-name">Vitas</div>
-      <div class="splash-by">made by Gonçalo Abreu <span class="flag">🇵🇹</span></div>
-    </div>
-  </div>
 
   <!-- A página não faz scroll: só esta área faz. Assim a barra de baixo
        fica sempre no mesmo sítio, em qualquer ecrã. -->
