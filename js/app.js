@@ -861,6 +861,7 @@ function viewCar(c) {
         ${c.version || c.year ? `<small>${U.esc([c.version, c.year].filter(Boolean).join(' · '))}</small>` : ''}
         ${plate(c.plate, c.firstReg)}
         ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
+        ${safePhoto(c.photo) && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
       </div>
       ${heroFacts(c)}
     </div>
@@ -1324,7 +1325,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.2.2</p>`;
+  <p class="foot">Vitas 3.2.3</p>`;
   return split(a, b);
 }
 
@@ -3557,17 +3558,17 @@ window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 // ------------------------------------------------------------------
 // Arranque
 // ------------------------------------------------------------------
-// Ecrã de arranque: ícone, nome e autor, iguais às imagens de arranque; depois um fade simples
+// Ecrã de arranque: preto com "Vitas" e o autor; depois um fade curto
 (function splash() {
   const el = $('#splash');
   if (!el) return;
   if (new URLSearchParams(location.search).has('splash')) return; // usado para gerar as imagens de arranque
   const t0 = performance.now();
   const hide = () => {
-    const wait = Math.max(0, 700 - (performance.now() - t0));
+    const wait = Math.max(0, 500 - (performance.now() - t0));
     setTimeout(() => {
       el.classList.add('hide');
-      setTimeout(() => el.remove(), 400);
+      setTimeout(() => el.remove(), 300);
     }, wait);
   };
   requestAnimationFrame(() => requestAnimationFrame(hide));
