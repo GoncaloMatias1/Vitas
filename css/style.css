@@ -70,7 +70,7 @@ body {
 }
 .page-wrap { max-width: 900px; margin: 0 auto; }
 body.onboarding .scroller { padding-bottom: calc(var(--safe-b) + 30px); }
-body.onboarding .tabbar, body.onboarding #carChip, body.onboarding #addBtn { display: none !important; }
+body.onboarding .tabbar, body.onboarding #carChip, body.onboarding #addBtn, body.onboarding #friendsBtn { display: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; text-align: left; }
 
@@ -106,6 +106,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: l
 .top { position: relative; }
 .top:has(#carChip[hidden]) .top-bar { position: absolute; top: 4px; right: 4px; }
 .top:has(#carChip[hidden]) h1 { margin-top: 0; line-height: 44px; padding-right: 56px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top:has(#carChip[hidden]):has(#friendsBtn:not([hidden])) h1 { padding-right: 106px; }
 .chip {
   display: inline-flex; align-items: center; gap: 7px;
   height: 38px; padding: 0 14px; border-radius: 19px;
@@ -118,6 +119,10 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: l
   display: grid; place-items: center; color: var(--accent);
 }
 .round-btn .ico { width: 22px; height: 22px; stroke-width: 2.4; }
+#friendsBtn { position: relative; }
+#friendsBtn .ico { stroke-width: 2.1; }
+#friendsBtn .badge { top: -3px; left: auto; right: -4px; }
+#friendsBtn:not([hidden]) + #addBtn { margin-left: 10px; }
 h1 { font-size: 34px; font-weight: 700; letter-spacing: 0.2px; margin: 10px 0 0; }
 
 main { display: flex; flex-direction: column; gap: 12px; }
@@ -286,10 +291,10 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
   display: flex; gap: 2px; padding: 5px; border-radius: 34px;
   width: min(calc(100% - 24px), 480px);
   /* "Liquid glass": quase transparente, com brilho nas arestas */
-  background: linear-gradient(180deg, rgba(255,255,255,0.34), rgba(255,255,255,0.14));
-  -webkit-backdrop-filter: blur(12px) saturate(190%) brightness(1.05);
-  backdrop-filter: blur(12px) saturate(190%) brightness(1.05);
-  border: 1px solid rgba(255,255,255,0.55);
+  background: linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.06));
+  -webkit-backdrop-filter: blur(7px) saturate(200%) brightness(1.06);
+  backdrop-filter: blur(7px) saturate(200%) brightness(1.06);
+  border: 1px solid rgba(255,255,255,0.6);
   box-shadow:
     0 12px 32px rgba(0,0,0,0.14),
     inset 0 1px 1px rgba(255,255,255,0.45),
@@ -298,7 +303,7 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 }
 @media (prefers-color-scheme: dark) {
   .tabbar {
-    background: linear-gradient(180deg, rgba(70,70,76,0.34), rgba(28,28,30,0.22));
+    background: linear-gradient(180deg, rgba(70,70,76,0.20), rgba(28,28,30,0.10));
     border-color: rgba(255,255,255,0.14);
     box-shadow: 0 12px 32px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.07), inset 0 0 20px rgba(255,255,255,0.03);
   }
@@ -820,13 +825,15 @@ a.item { color: inherit; text-decoration: none; }
 }
 
 /* ---------- Faturas ---------- */
-.inv { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 4px; }
-.inv-th { position: relative; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; background: var(--fill); cursor: pointer; }
+.inv-group { padding: 0; }
+.inv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px 14px 2px; }
+.inv-th { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--fill); cursor: pointer; }
 .inv-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .inv-th.err::after { content: "!"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
 .inv-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; line-height: 20px; text-align: center; }
-.inv-add { width: 76px; height: 76px; border-radius: 12px; border: 1.5px dashed var(--sep); color: var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; background: var(--glass-strong); }
-.inv-add .ico { width: 20px; height: 20px; }
+.inv-row { width: 100%; justify-content: flex-start; gap: 12px; text-align: left; font: inherit; color: var(--accent); font-weight: 600; background: none; border: 0; cursor: pointer; }
+.inv-row > span:not(.tile) { flex: 1; }
+.inv-row .accent-ico { color: var(--accent); }
 .inv-view { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.92); display: grid; place-items: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 12px calc(env(safe-area-inset-bottom, 0px) + 20px); }
 .inv-view img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
 .ico.xs { width: 12px; height: 12px; vertical-align: -1px; }
@@ -872,3 +879,7 @@ button.card.stat:active { transform: scale(0.98); }
 .cmp-row span { color: var(--muted); font-size: 12.5px; }
 .cmp-row b { font-size: 15px; font-weight: 600; }
 .cmp-row b.win { color: var(--green); font-weight: 800; }
+
+/* ---------- Avaliação do consumo ---------- */
+.cons-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
+.cons-rate small { color: var(--muted); font-size: 12px; }

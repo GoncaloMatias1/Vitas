@@ -876,7 +876,7 @@ function viewCar(c) {
     <h4 class="section">Prazos</h4>
     <div class="card list">${deadlines}</div>
     ${shareRow(c)}
-    <div class="card list"><button class="item" data-action="report" data-id="${c.id}">${tile('print', '#34C759')}
+    <div class="card list"><button class="item" data-action="report" data-id="${c.id}">${tile('print', '#5856D6')}
       <span class="item-main"><b>Relatório para venda</b><small class="wrap">PDF com o histórico do carro, para mostrar a quem o compra.</small></span>${icon('chevronRight', 'sm muted')}</button></div>`;
 
   const b = `<h4 class="section first">Detalhes</h4>
@@ -978,6 +978,31 @@ function monthlyCard(c, kinds, title) {
   </div>`;
 }
 
+// É um bom consumo? Compara com o que é normal para um carro assim
+// (cilindrada, combustível, idade, tração e caixa). É uma referência aproximada.
+function expectedCons(c, elec) {
+  if (elec) return 14 + Math.max(-2, Math.min(6, ((+c.weight || 1700) - 1600) / 250));
+  const L = +c.cc > 0 ? c.cc / 1000 : null;
+  const fuel = c.fuel || '';
+  const diesel = /gasóleo/i.test(fuel);
+  let e = L ? (diesel ? 2.6 + 1.6 * L : 3.0 + 2.2 * L) : (diesel ? 5.5 : 6.8);
+  if (/gpl/i.test(fuel)) e *= 1.2;
+  if (/plug-in/i.test(fuel)) e *= 0.75;
+  const y = +c.year;
+  if (y && y < 2000) e *= 1.25; else if (y && y < 2010) e *= 1.1; else if (y && y < 2016) e *= 1.04;
+  if (c.drive === 'awd') e *= 1.08;
+  if (c.gearbox === 'auto' && (!y || y < 2015)) e *= 1.05;
+  return e;
+}
+function consRating(c, avg, elec) {
+  if (!avg) return '';
+  const exp = expectedCons(c, elec);
+  const r = avg / exp;
+  const [txt, cls] = r <= 0.9 ? ['Bom consumo', 'green'] : r <= 1.12 ? ['Consumo normal', 'gray'] : r <= 1.3 ? ['Um pouco alto', 'orange'] : ['Consumo alto', 'red'];
+  const what = elec ? 'para um elétrico' : `para ${/gasóleo/i.test(c.fuel || '') ? 'um gasóleo' : /gpl/i.test(c.fuel || '') ? 'um GPL' : 'um gasolina'}${+c.cc ? ' ' + U.num(c.cc / 1000, 1) : ''}${+c.year ? ' de ' + c.year : ''}`;
+  return `<div class="cons-rate"><em class="pill ${cls}">${txt}</em><small>Normal ${what}: ≈ ${U.num(exp, 1)}</small></div>`;
+}
+
 function viewFuel(c) {
   const modes = [];
   if (usesFuel(c)) modes.push('fuel');
@@ -1034,6 +1059,7 @@ function viewFuel(c) {
     <div class="hero-main">
       <small>Consumo médio</small>
       <div class="big">${st.estimated ? '<i>≈</i>' : ''}${U.num(st.avg, 1)}<span>${unit}/100 km</span></div>
+      ${consRating(c, st.avg, elec)}
       ${hint}
     </div>
     <div class="hero-side">
@@ -1276,8 +1302,6 @@ function accountSection() {
       <span class="item-main"><b>${U.esc(st.user.email)}</b><small class="${st.status === 'error' ? 'red' : ''}">${syncLabel()}</small></span></div>
     <button class="item" data-action="sync-now">${tile('cloud', '#34C759')}<span class="item-main"><b>Sincronizar agora</b></span></button>
     <button class="item" data-action="change-pass">${tile('key', '#FF9500')}<span class="item-main"><b>Mudar password</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="logout">${tile('logout', '#8E8E93')}<span class="item-main"><b>Terminar sessão</b></span></button>
-    <button class="item" data-action="delete-account">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>
   </div>`;
 }
 
@@ -1295,10 +1319,6 @@ function viewProfile() {
 
   const a = `${installBanner()}
   ${accountSection()}
-  ${sync.configured() ? `<h4 class="section">Amigos</h4>
-  <div class="card list"><button class="item" data-action="friends">${tile('user', '#FF2D55')}
-    <span class="item-main"><b>Amigos</b><small class="wrap">${loggedIn() ? 'Vê os carros dos teus amigos e partilha os teus.' : 'Cria conta para adicionares amigos.'}</small></span>
-    ${ui.pendingFriends ? `<em class="pill red">${ui.pendingFriends} ${ui.pendingFriends === 1 ? 'pedido' : 'pedidos'}</em>` : icon('chevronRight', 'sm muted')}</button></div>` : ''}
   <h4 class="section">Os teus carros</h4>
   <div class="card list">${cars}
     <button class="item" data-action="add-car">${tile('plus', '#FF3B30')}<span class="item-main"><b class="accent">Adicionar carro</b></span></button>
@@ -1323,9 +1343,15 @@ function viewProfile() {
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
     ${canVibrate ? `<button class="item" data-action="haptics">${tile('phone', '#FF9500')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
+  </div>
+
+  <h4 class="section">${loggedIn() ? 'Sessão' : 'Dados'}</h4>
+  <div class="card list">
+    ${loggedIn() ? `<button class="item" data-action="logout">${tile('logout', '#8E8E93')}<span class="item-main"><b>Terminar sessão</b></span></button>
+    <button class="item" data-action="delete-account">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.4</p>`;
+  <p class="foot">Vitas 3.5</p>`;
   return split(a, b);
 }
 
@@ -1360,8 +1386,7 @@ function renderTabbar() {
   badge.hidden = !due;
   badge.textContent = due || '';
   const fb = bar.querySelector('[data-tab="profile"] .badge');
-  fb.hidden = !ui.pendingFriends;
-  fb.textContent = ui.pendingFriends || '';
+  fb.hidden = true;
   moveIndicator();
   if (bar.classList.contains('no-anim')) requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.remove('no-anim')));
 }
@@ -1409,6 +1434,10 @@ function render() {
   chip.hidden = ui.tab === 'profile' || (ui.tab === 'car' && S.cars.length < 2);
   chip.innerHTML = `${icon('car')}<span>${U.esc(carName(c))}</span>${S.cars.length > 1 ? icon('chevronDown', 'sm') : ''}`;
   $('#addBtn').innerHTML = icon('plus');
+  // Amigos: botão ao lado do + no separador Carro (com os pedidos pendentes)
+  const fbtn = $('#friendsBtn');
+  fbtn.hidden = ui.tab !== 'car' || !sync.configured();
+  fbtn.innerHTML = `${icon('users')}${ui.pendingFriends ? `<i class="badge">${ui.pendingFriends}</i>` : ''}`;
 
   if (ui.tab === 'car') main.innerHTML = viewCar(c);
   else if (ui.tab === 'fuel') main.innerHTML = viewFuel(c);
@@ -2096,9 +2125,9 @@ function maintForm(existing) {
   let inv = [...(m.invoices || [])];
   const added = [];
   const cats = Object.fromEntries(Object.entries(MAINT_CATS).map(([k, v]) => [k, v.label]));
-  const invBlock = () => `<div class="inv" data-inv>
-      ${inv.map((x) => `<div class="inv-th" data-path="${U.esc(x.path)}"><img alt=""><button type="button" class="inv-x" data-inv-del="${U.esc(x.path)}" aria-label="Apagar fatura">×</button></div>`).join('')}
-      <button type="button" class="inv-add" data-inv-add>${icon('camera')}<span>${inv.length ? 'Mais uma' : 'Foto da fatura'}</span></button>
+  const invBlock = () => `<div class="group inv-group" data-inv>
+      ${inv.length ? `<div class="inv">${inv.map((x) => `<div class="inv-th" data-path="${U.esc(x.path)}"><img alt=""><button type="button" class="inv-x" data-inv-del="${U.esc(x.path)}" aria-label="Apagar fatura">×</button></div>`).join('')}</div>` : ''}
+      <button type="button" class="row inv-row" data-inv-add>${tile('camera', '#8E8E93')}<span>${inv.length ? 'Adicionar outra fatura' : 'Adicionar foto da fatura'}</span>${icon('plus', 'sm accent-ico')}</button>
     </div>`;
   const loadThumbs = (form) => form.querySelectorAll('.inv-th').forEach((el) => {
     invoiceUrl(el.dataset.path).then((u) => { const im = el.querySelector('img'); if (im) im.src = u; }).catch(() => el.classList.add('err'));
@@ -2733,10 +2762,10 @@ function shareRow(c) {
     : fam.role === 'member' ? 'És membro: o que registares aqui fica para todos.' : 'Partilhado com edição. Toca para gerir quem pode registar.';
   return `<h4 class="section">Amigos e família</h4>
     <div class="card list">
-    ${isMemberCar(c) ? '' : `<button class="item" data-action="share-car" data-id="${c.id}">${tile('user', on ? '#34C759' : '#8E8E93')}
+    ${isMemberCar(c) ? '' : `<button class="item" data-action="share-car" data-id="${c.id}">${tile('user', '#34C759')}
       <span class="item-main"><b>Partilhar com amigos</b><small class="wrap">${shareSummary(c)}</small></span>
       <em class="pill ${on ? '' : 'gray'}">${on ? 'Ligado' : 'Desligado'}</em></button>`}
-    <button class="item" data-action="family-car" data-id="${c.id}">${tile('users', fam ? '#FF9500' : '#8E8E93')}
+    <button class="item" data-action="family-car" data-id="${c.id}">${tile('users', '#34C759')}
       <span class="item-main"><b>Carro de família</b><small class="wrap">${famSub}</small></span>
       <em class="pill ${fam ? '' : 'gray'}">${fam ? (fam.role === 'member' ? 'Membro' : 'Ligado') : 'Desligado'}</em></button>
     </div>`;
@@ -3576,6 +3605,7 @@ document.addEventListener('change', (e) => { if (e.isTrusted && e.target.matches
 
 $('#backdrop').addEventListener('click', closeSheet);
 $('#carChip').addEventListener('click', () => { haptic(); if (S.cars.length > 1) carPicker(); else goto('car'); });
+$('#friendsBtn').addEventListener('click', () => { haptic(); friendsSheet(); });
 $('#addBtn').addEventListener('click', () => {
   haptic();
   if (!car()) return carForm();

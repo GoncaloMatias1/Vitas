@@ -21,7 +21,7 @@ const P = {
   download: '<path d="M12 3v12M8 11l4 4 4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   belt: '<path fill="none" d="M7.21 5.81L3.21 16.62A3.4 3.4 0 0 0 8.52 20.45L17.52 13.25A6.6 6.6 0 1 0 7.21 5.81Z"/><circle cx="13.4" cy="8.1" r="4" stroke-width="1.8" stroke-dasharray="1 1.1"/><circle cx="13.4" cy="8.1" r="1.5" fill="currentColor" stroke="none"/><circle cx="6.4" cy="17.8" r="1.4" fill="currentColor" stroke="none"/>',
-  engine: '<path d="M7 8.5h3.5L12 7h3.5l1.5 2h1.5v2.5H21v5h-2.5V19h-3.5l-1.5 1.5H8.5L7 19H5.5v-3H3v-4h2.5V8.5z"/><path d="M10 7V4.5M8 4.5h4"/>',
+  engine: '<path d="M9 4.5h6M12 4.5v3"/><path d="M6 9h3l1.5-1.5H15L16.5 9H18v2h2V9.5h1.5v7H20V15h-2v2.5l-2 2h-6l-2-2H6z"/><path d="M3.5 10v5M3.5 12.5H6"/>',
   tpms: '<path d="M6.6 5.2C4.3 8.3 4.3 14.8 6.2 18h11.6c1.9-3.2 1.9-9.7-.4-12.8"/><path d="M8 18v2.3M11 18v2.3M14 18v2.3M17 18v1.6M7 20.3h10"/><path d="M12 8.3v4.6"/><circle cx="12" cy="15.6" r="0.9" fill="currentColor" stroke="none"/>',
   tyre: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.6"/><path d="M12.00 10.40L12.00 6.70M13.52 11.51L17.04 10.36M12.94 13.29L15.12 16.29M11.06 13.29L8.88 16.29M10.48 11.51L6.96 10.36"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
   oilcan: '<path d="M3.5 11.5h3l1.5-1.5h5.5l1.5 1.5 5.5-2.5-3.6 6.6a1.6 1.6 0 0 1-1.4.9H5.1a1.6 1.6 0 0 1-1.6-1.6z"/><path d="M9.5 10V8h3v2M8 8h6"/><path d="M21 13.2c0 .9-.5 1.6-1.1 1.6s-1.1-.7-1.1-1.6c0-.6.4-1.3 1.1-2.1.7.8 1.1 1.5 1.1 2.1z"/>',
