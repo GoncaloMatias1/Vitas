@@ -1325,7 +1325,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.3</p>`;
+  <p class="foot">Vitas 3.3.1</p>`;
   return split(a, b);
 }
 
@@ -3582,7 +3582,19 @@ render();
 sync.init();
 requestPersist();
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  // Versão nova instalada: se a app acabou de abrir, recarrega já (ainda com o
+  // ecrã de arranque); se não, recarrega da próxima vez que voltares à app.
+  const bootAt = Date.now();
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; } // primeira instalação
+    if (Date.now() - bootAt < 4000 && !$('#sheet').classList.contains('open')) location.reload();
+    else {
+      const onVis = () => { if (document.visibilityState === 'visible') location.reload(); };
+      document.addEventListener('visibilitychange', onVis);
+    }
+  });
 }
 checkNotify();
 // Enquanto a app está aberta, vê de minuto a minuto se há registos novos no carro de família

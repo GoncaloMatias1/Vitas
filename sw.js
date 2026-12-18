@@ -1,8 +1,10 @@
 // Service worker da Vitas.
-// Estratégia "network-first": online vai sempre buscar a versão mais recente,
-// offline usa a cópia guardada. Os dados do utilizador NÃO passam por aqui
-// (ficam no localStorage), por isso uma atualização nunca apaga dados.
-const CACHE = 'vitas-v42';
+// Estratégia "cache-first" com atualização em segundo plano: a app abre logo a
+// partir da cópia guardada (sem esperar pela rede, que era o que mostrava um
+// ecrã branco ao abrir no iPhone) e, ao mesmo tempo, vai buscar a versão nova.
+// Uma versão nova (CACHE diferente) instala-se sozinha e a app recarrega-se.
+// Os dados do utilizador NÃO passam por aqui (ficam no localStorage).
+const CACHE = 'vitas-v43';
 const ASSETS = [
   './',
   './index.html',
@@ -38,15 +40,15 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(
-    fetch(req)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
-        return res;
-      })
-      .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
-  );
+  const nav = req.mode === 'navigate';
+  e.respondWith(caches.open(CACHE).then(async (cache) => {
+    const hit = (await cache.match(req, { ignoreSearch: nav })) || (nav ? await cache.match('./') : null);
+    const net = fetch(req)
+      .then((res) => { if (res && res.ok) cache.put(nav ? './' : req, res.clone()); return res; })
+      .catch(() => null);
+    if (hit) { e.waitUntil(net); return hit; }
+    return (await net) || (await cache.match('./index.html')) || Response.error();
+  }));
 });
 
 self.addEventListener('notificationclick', (e) => {
