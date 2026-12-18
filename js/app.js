@@ -1325,7 +1325,7 @@ function viewProfile() {
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.3.1</p>`;
+  <p class="foot">Vitas 3.4</p>`;
   return split(a, b);
 }
 
@@ -2572,9 +2572,9 @@ const SHARE_DEFAULTS = { on: false, photo: true, plate: false, specs: true, km: 
 const shareOf = (c) => ({ ...SHARE_DEFAULTS, ...(c.share || {}) });
 
 // O que os amigos veem de um carro, conforme as escolhas do dono
-function buildShared(c) {
-  const sh = shareOf(c);
-  if (!sh.on || isMemberCar(c)) return null;
+function buildShared(c, all = false) {
+  const sh = all ? { on: true, photo: true, plate: true, specs: true, km: true, consumption: true, costs: true } : shareOf(c);
+  if (!sh.on || (!all && isMemberCar(c))) return null;
   const d = {
     name: carName(c), brand: c.brand || '', model: c.model || '', version: c.version || '',
     year: c.year || null, fuel: c.fuel || ''
@@ -2599,6 +2599,8 @@ function buildShared(c) {
       'Peso': c.weight ? `${U.num(c.weight, 0)} kg` : '',
       'Pneus': c.tyres || '', 'Cor': c.color || ''
     }).filter(([, v]) => v !== '' && v != null));
+    // valores em número, para comparar carros
+    d.nums = Object.fromEntries(Object.entries({ hp: c.hp, torque: c.torque, cc: c.cc, weight: c.weight }).filter(([, v]) => +v > 0).map(([k, v]) => [k, +v]));
   }
   if (sh.km) d.km = currentKm(c) || null;
   if (sh.consumption) {
@@ -2614,7 +2616,8 @@ function buildShared(c) {
     const maint = sum(maintOf(c.id), 'cost');
     const kms = [...fuelOf(c.id), ...maintOf(c.id)].map((x) => +x.km).filter(Boolean);
     const dist = kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0;
-    d.costs = { energy: +energy.toFixed(2), maint: +maint.toFixed(2), perKm: dist ? +((energy + maint) / dist).toFixed(3) : null };
+    d.costs = { energy: +energy.toFixed(2), maint: +maint.toFixed(2), perKm: dist ? +((energy + maint) / dist).toFixed(3) : null,
+      maintCount: maintOf(c.id).length, repairs: maintOf(c.id).filter((m) => m.category === 'reparacao').length };
   }
   return d;
 }
@@ -2974,10 +2977,80 @@ async function friendCarsSheet(f) {
   if (!cached || JSON.stringify(cached) !== JSON.stringify(cars)) renderFriendCars(f, cars, true);
 }
 
+// ------------------------------------------------------------------
+// Comparar o meu carro com o de um amigo (com o que ele partilha)
+// ------------------------------------------------------------------
+function compareSheet(f, cars, idx, mineId = S.activeCarId) {
+  const p = f.other;
+  const them = cars[idx]?.data || {};
+  const meCar = carById(mineId) || car();
+  const me = buildShared(meCar, true);
+  // números da ficha (versões antigas só tinham o texto, ex.: "110 cv")
+  const SPEC_KEY = { hp: 'Potência', torque: 'Binário', cc: 'Cilindrada', weight: 'Peso' };
+  const n = (d, k) => {
+    if (d.nums && +d.nums[k] > 0) return +d.nums[k];
+    const t = d.specs?.[SPEC_KEY[k]];
+    const v = t ? parseFloat(String(t).replace(/\s/g, '').replace(',', '.')) : NaN;
+    return v > 0 ? v : null;
+  };
+  const cons = (d) => d.consumption?.fuel?.avg ?? d.consumption?.elec?.avg ?? null;
+  const consUnit = (d) => (d.consumption?.fuel ? 'L/100' : d.consumption?.elec ? 'kWh/100' : '');
+  const pw = (d) => (n(d, 'weight') && n(d, 'hp') ? n(d, 'weight') / n(d, 'hp') : null);
+  // [rótulo, valor meu, valor dele, formatação, quem ganha: 'max' | 'min' | null]
+  const rows = [
+    ['Ano', +me.year || null, +them.year || null, (v) => String(v), 'max'],
+    ['Potência', n(me, 'hp'), n(them, 'hp'), (v) => `${U.num(v, 0)} cv`, 'max'],
+    ['Binário', n(me, 'torque'), n(them, 'torque'), (v) => `${U.num(v, 0)} Nm`, 'max'],
+    ['Cilindrada', n(me, 'cc'), n(them, 'cc'), (v) => `${U.num(v, 0)} cm³`, null],
+    ['Peso', n(me, 'weight'), n(them, 'weight'), (v) => `${U.num(v, 0)} kg`, null],
+    ['Peso por cavalo', pw(me), pw(them), (v) => `${U.num(v, 1)} kg/cv`, 'min'],
+    ['Quilómetros', me.km || null, them.km || null, (v) => U.km(v), 'min'],
+    ['Consumo médio', consUnit(me) === consUnit(them) ? cons(me) : null, consUnit(me) === consUnit(them) ? cons(them) : null, (v) => `${U.num(v, 1)} ${consUnit(me)}`, 'min'],
+    ['Custo por km', me.costs?.perKm ?? null, them.costs?.perKm ?? null, (v) => `${U.num(v, 2)} €`, 'min'],
+    ['Gasto em manutenção', me.costs?.maint ?? null, them.costs?.maint ?? null, (v) => U.eur(v), 'min'],
+    ['Manutenções registadas', me.costs?.maintCount ?? null, them.costs?.maintCount ?? null, (v) => String(v), null],
+    ['Reparações', me.costs?.repairs ?? null, them.costs?.repairs ?? null, (v) => String(v), 'min'],
+    ['Gasto em combustível', me.costs?.energy ?? null, them.costs?.energy ?? null, (v) => U.eur(v), null]
+  ].filter(([, a, b]) => a != null || b != null);
+  let wins = 0, losses = 0;
+  const body = rows.map(([label, a, b, fmt, best]) => {
+    let wa = false, wb = false;
+    if (best && a != null && b != null && a !== b) {
+      wa = best === 'max' ? a > b : a < b;
+      wb = !wa;
+      if (wa) wins++; else losses++;
+    }
+    return `<div class="cmp-row"><b class="${wa ? 'win' : ''}">${a == null ? '—' : fmt(a)}</b><span>${label}</span><b class="${wb ? 'win' : ''}">${b == null ? '—' : fmt(b)}</b></div>`;
+  }).join('');
+  const name = p.display_name || '@' + p.username;
+  const pick = S.cars.length > 1
+    ? `<div class="group">${row('O meu carro', `<select name="mine">${S.cars.map((c) => `<option value="${c.id}" ${c.id === meCar.id ? 'selected' : ''}>${U.esc(carName(c))}</option>`).join('')}</select>`)}</div>` : '';
+  openSheet({
+    title: 'Comparar',
+    still: true,
+    body: `<button type="button" class="btn ghost small back" data-back>${icon('chevronRight', 'sm flip')}${U.esc(name)}</button>
+      ${pick}
+      <div class="card cmp">
+        <div class="cmp-head">
+          <div>${carImg(meCar, 'cmp-img')}<b>${U.esc(carName(meCar))}</b><small>Tu</small></div>
+          <span class="cmp-vs">vs</span>
+          <div>${carImg({ photo: them.photo }, 'cmp-img')}<b>${U.esc(carName(them))}</b><small>${U.esc(name)}</small></div>
+        </div>
+        ${wins + losses ? `<p class="cmp-score">${wins > losses ? `O teu ganha em <b>${wins}</b> de ${wins + losses}` : wins < losses ? `O de ${U.esc(name)} ganha em <b>${losses}</b> de ${wins + losses}` : `Empate: <b>${wins}</b> para cada um`}</p>` : ''}
+        ${body || '<p class="hint wide">Ainda não há dados para comparar.</p>'}
+      </div>
+      <p class="group-foot">Só aparece o que ${U.esc(name)} partilha contigo (ficha técnica, km, consumos e custos). Verde = melhor. Ano e km: ganha o mais novo e o com menos km.</p>`,
+    onMount: (form) => {
+      form.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) renderFriendCars(f, cars, true); });
+      form.elements.mine?.addEventListener('change', (e) => compareSheet(f, cars, idx, e.target.value));
+    }
+  });
+}
+
 function renderFriendCars(f, cars, still = false) {
   const p = f.other;
   const kv = (label, value) => (value == null || value === '' ? '' : `<div class="kv"><span>${label}</span><b>${value}</b></div>`);
-  const carCard = ({ data }) => {
+  const carCard = ({ data }, i) => {
     const d = data && typeof data === 'object' ? data : {};
     const cons = d.consumption
       ? [d.consumption.fuel ? `${d.consumption.fuel.estimated ? '≈ ' : ''}${U.num(d.consumption.fuel.avg, 1)} L/100 km` : '',
@@ -2999,6 +3072,7 @@ function renderFriendCars(f, cars, still = false) {
         ${d.costs?.perKm ? kv('Custo por km', U.num(d.costs.perKm, 2) + ' €/km') : ''}
         ${d.specs && typeof d.specs === 'object' ? Object.entries(d.specs).slice(0, 20).map(([k, v]) => kv(U.esc(k), U.esc(v))).join('') : ''}
       </div>
+      ${S.cars.length ? `<button type="button" class="btn small wide cmp-btn" data-compare="${i}">${icon('table')}Comparar com o meu</button>` : ''}
     </div>`;
   };
   openSheet({
@@ -3010,6 +3084,8 @@ function renderFriendCars(f, cars, still = false) {
       <button type="button" class="btn danger wide" data-unfriend>Remover amigo</button>`,
     onMount: (form) => form.addEventListener('click', async (e) => {
       if (e.target.closest('[data-back]')) friendsSheet(true);
+      const cmp = e.target.closest('[data-compare]');
+      if (cmp) compareSheet(f, cars, +cmp.dataset.compare);
       if (e.target.closest('[data-unfriend]')) {
         if (!confirm(`Remover ${p.display_name || '@' + p.username} dos amigos? Deixam de ver os carros um do outro.`)) return;
         try { await social.remove(f.id); toast('Amigo removido'); friendsSheet(true, false); }
