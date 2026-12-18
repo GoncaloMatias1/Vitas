@@ -46,10 +46,10 @@ const CAR_ENERGY = [...CAR_FUELS, 'Híbrido plug-in', 'Elétrico'];
 const CHARGE_TYPES = { casa: 'Casa', ac: 'Posto público (AC)', dc: 'Carregamento rápido (DC)', trabalho: 'Trabalho', outro: 'Outro' };
 
 const MAINT_CATS = {
-  revisao: { label: 'Revisão', icon: 'gear', color: '#007AFF' },
-  oleo: { label: 'Óleo e filtros', icon: 'drop', color: '#FF9500' },
-  pneus: { label: 'Pneus', icon: 'tire', color: '#5856D6' },
-  travoes: { label: 'Travões', icon: 'disc', color: '#FF3B30' },
+  revisao: { label: 'Revisão', icon: 'engine', color: '#007AFF' },
+  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: '#FF9500' },
+  pneus: { label: 'Pneus', icon: 'tyre', color: '#5856D6' },
+  travoes: { label: 'Travões', icon: 'brake', color: '#FF3B30' },
   bateria: { label: 'Bateria', icon: 'battery', color: '#34C759' },
   reparacao: { label: 'Reparação', icon: 'wrench', color: '#8E8E93' },
   outro: { label: 'Outro', icon: 'dots', color: '#AF52DE' }
@@ -59,11 +59,11 @@ const MAINT_CATS = {
 const EXP_CATS = {
   portagens: { label: 'Portagens', icon: 'road', color: '#30B0C7' },
   estacionamento: { label: 'Estacionamento', icon: 'parking', color: '#007AFF' },
-  lavagem: { label: 'Lavagem', icon: 'drop', color: '#5AC8FA' },
+  lavagem: { label: 'Lavagem', icon: 'wash', color: '#5AC8FA' },
   seguro: { label: 'Seguro', icon: 'shield', color: '#5856D6' },
   iuc: { label: 'IUC', icon: 'doc', color: '#0A84FF' },
   inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#34C759' },
-  multa: { label: 'Multa', icon: 'doc', color: '#FF3B30' },
+  multa: { label: 'Multa', icon: 'alert', color: '#FF3B30' },
   outro: { label: 'Outra despesa', icon: 'euro', color: '#AF52DE' }
 };
 const EXP_COLOR = '#AF52DE';
@@ -72,10 +72,10 @@ const REM_TYPES = {
   inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#34C759' },
   iuc: { label: 'IUC', icon: 'doc', color: '#007AFF' },
   seguro: { label: 'Seguro', icon: 'shield', color: '#5856D6' },
-  revisao: { label: 'Revisão', icon: 'gear', color: '#FF9500' },
-  oleo: { label: 'Mudança de óleo', icon: 'drop', color: '#FF9F0A' },
-  pneus: { label: 'Pneus', icon: 'tire', color: '#5856D6' },
-  pressao: { label: 'Pressão dos pneus', icon: 'gauge', color: '#30B0C7' },
+  revisao: { label: 'Revisão', icon: 'engine', color: '#FF9500' },
+  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: '#FF9F0A' },
+  pneus: { label: 'Pneus', icon: 'tyre', color: '#5856D6' },
+  pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: '#30B0C7' },
   correia: { label: 'Correia de distribuição', icon: 'belt', color: '#8E8E93' },
   outro: { label: 'Outro', icon: 'bell', color: '#FF2D55' }
 };
@@ -1321,11 +1321,11 @@ function viewProfile() {
   <div class="card list">
     ${recapYear() ? `<button class="item" data-action="recap">${tile('calendar', '#FF2D55')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="install-help">${tile('phone', '#5856D6')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
-    ${canVibrate ? `<button class="item" data-action="haptics">${tile('bolt', '#FF9500')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
+    ${canVibrate ? `<button class="item" data-action="haptics">${tile('phone', '#FF9500')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${tile('shield', '#34C759')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.2.3</p>`;
+  <p class="foot">Vitas 3.3</p>`;
   return split(a, b);
 }
 
@@ -3082,7 +3082,7 @@ const NEWS_VER = '3.0';
 const NEWS = [
   ['euro', EXP_COLOR, 'Outras despesas', 'Portagens, estacionamento, lavagens, seguro, IUC, multas… Entram no custo total e no custo por km. Toca em + na Manutenção.'],
   ['receipt', '#8E8E93', 'Fotos das faturas', 'Em cada manutenção podes guardar fotos das faturas, na tua conta.'],
-  ['drop', '#FF9F0A', 'Lembretes por quilómetros', 'Óleo, pneus, correia ou revisão “aos X km”. A app avisa quando faltarem 1000 km e avança sozinha quando registas a manutenção.'],
+  ['oilcan', '#FF9F0A', 'Lembretes por quilómetros', 'Óleo, pneus, correia ou revisão “aos X km”. A app avisa quando faltarem 1000 km e avança sozinha quando registas a manutenção.'],
   ['gauge', '#30B0C7', 'Autonomia, previsão e postos', 'Em Consumos: quantos km dá um depósito, quanto vais gastar este mês e qual o posto mais barato para ti.'],
   ['users', '#FF9500', 'Carro de família', 'Partilha um carro com edição: tu e a família registam no mesmo carro. No separador Carro → Amigos e família.'],
   ['print', '#34C759', 'Relatório para venda', 'Um PDF com o histórico do carro para mostrar a quem o compra.'],
