@@ -1250,8 +1250,10 @@ function remCard(r) {
 }
 
 function viewRem() {
-  const active = activeReminders().sort((a, b) => effDate(a).localeCompare(effDate(b)));
-  const done = S.reminders.filter((r) => r.done).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+  // Só os lembretes do carro escolhido em cima
+  const cid = car().id;
+  const active = activeReminders().filter((r) => r.carId === cid).sort((a, b) => effDate(a).localeCompare(effDate(b)));
+  const done = S.reminders.filter((r) => r.done && r.carId === cid).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
 
   let notif = '';
   if (!('Notification' in window)) {
@@ -1351,7 +1353,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.5.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 3.6<br>made by Gonçalo Abreu 🇵🇹</p>`;
   return split(a, b);
 }
 
@@ -1381,7 +1383,7 @@ function renderTabbar() {
     tabbarBuilt = true;
   }
   bar.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
-  const due = activeReminders().filter((r) => (r.dueKm ? remStatus(r).soon : U.daysUntil(r.dueDate) <= 30)).length;
+  const due = activeReminders().filter((r) => r.carId === S.activeCarId).filter((r) => (r.dueKm ? remStatus(r).soon : U.daysUntil(r.dueDate) <= 30)).length;
   const badge = bar.querySelector('[data-tab="rem"] .badge');
   badge.hidden = !due;
   badge.textContent = due || '';
@@ -1821,8 +1823,8 @@ function carForm(existing) {
         tyres: d.tyres.trim(), oil: d.oil.trim().toUpperCase(), co2: n(d.co2), euro: d.euro.trim(),
         insurer: d.insurer.trim(), policy: d.policy.trim(), insuranceDate: d.insuranceDate || null,
         insurancePay: d.insurancePay, insuranceCost: n(d.insuranceCost),
-        share: form.elements.share_on ? Object.fromEntries(['on', 'photo', 'plate', 'specs', 'km', 'consumption', 'costs']
-          .map((k) => [k, form.elements['share_' + k].checked])) : c.share
+        share: form.elements.share_on ? { ...(c.share || {}), ...Object.fromEntries(['on', 'photo', 'plate', 'specs', 'km', 'consumption', 'costs']
+          .map((k) => [k, form.elements['share_' + k].checked])) } : c.share
       };
       data.photo = photo;
       data.photoThumb = thumb;
@@ -2599,10 +2601,20 @@ async function logout() {
 // ------------------------------------------------------------------
 const SHARE_DEFAULTS = { on: false, photo: true, plate: false, specs: true, km: true, consumption: true, costs: false };
 const shareOf = (c) => ({ ...SHARE_DEFAULTS, ...(c.share || {}) });
+// Escolhas próprias para cada amigo: { idDoAmigo: { on, photo, ... } }
+const perOf = (c) => (c.share?.per && typeof c.share.per === 'object' ? c.share.per : {});
+// O que um amigo concreto vê deste carro
+const shareFor = (c, fid) => (perOf(c)[fid] ? { ...SHARE_DEFAULTS, ...perOf(c)[fid] } : shareOf(c));
+const friendName = (f) => f.other.display_name || '@' + f.other.username;
+const shareLine = (sh) => {
+  if (!sh.on) return 'Não vê este carro';
+  const on = Object.entries(SHARE_FIELDS).filter(([k]) => sh[k]).map(([, l]) => l.toLowerCase());
+  return on.length ? `Vê: ${on.join(', ')}` : 'Vê só o nome e o modelo';
+};
 
 // O que os amigos veem de um carro, conforme as escolhas do dono
-function buildShared(c, all = false) {
-  const sh = all ? { on: true, photo: true, plate: true, specs: true, km: true, consumption: true, costs: true } : shareOf(c);
+function buildShared(c, all = false, opts = null) {
+  const sh = all ? { on: true, photo: true, plate: true, specs: true, km: true, consumption: true, costs: true } : opts ? { ...SHARE_DEFAULTS, ...opts } : shareOf(c);
   if (!sh.on || (!all && isMemberCar(c))) return null;
   const d = {
     name: carName(c), brand: c.brand || '', model: c.model || '', version: c.version || '',
@@ -2659,9 +2671,18 @@ function schedulePublish() {
   shareTimer = setTimeout(async () => {
     if (!loggedIn()) return;
     sharesDirty = false;
-    const snaps = {};
-    S.cars.forEach((c) => { const d = buildShared(c); if (d) snaps[c.id] = d; });
-    try { await social.publishShares(sync.state.user.id, snaps); }
+    const rows = [];
+    S.cars.forEach((c) => {
+      if (isMemberCar(c)) return;
+      const d = buildShared(c);
+      if (d) rows.push({ car_id: c.id, audience: 'all', data: d });
+      // Partilhas só para um amigo (ou "este amigo não vê")
+      Object.entries(perOf(c)).forEach(([fid, o]) => {
+        if (!/^[0-9a-f-]{36}$/.test(fid)) return;
+        rows.push({ car_id: c.id, audience: fid, data: (o.on && buildShared(c, false, o)) || { hidden: true } });
+      });
+    });
+    try { await social.publishShares(sync.state.user.id, rows); }
     catch { sharesDirty = true; }
   }, 2500);
 }
@@ -2686,9 +2707,11 @@ const personLine = (p) => `<b>${U.esc(p.display_name || '@' + p.username)}</b>${
 const SHARE_FIELDS = { photo: 'Foto', plate: 'Matrícula', specs: 'Ficha técnica', km: 'Quilómetros', consumption: 'Consumo médio', costs: 'Gastos' };
 const shareSummary = (c) => {
   const sh = shareOf(c);
-  if (!sh.on) return 'Não partilhado';
+  const per = Object.values(perOf(c));
+  const extra = per.length ? ` · ${per.length} ${per.length === 1 ? 'amigo à parte' : 'amigos à parte'}` : '';
+  if (!sh.on) return per.some((o) => o.on) ? 'Só com alguns amigos' : 'Não partilhado';
   const on = Object.entries(SHARE_FIELDS).filter(([k]) => sh[k]).map(([, l]) => l.toLowerCase());
-  return on.length ? `Partilhado: ${on.join(', ')}` : 'Partilhado: só nome e modelo';
+  return (on.length ? `Partilhado: ${on.join(', ')}` : 'Partilhado: só nome e modelo') + extra;
 };
 
 // Linha "Partilhar com amigos" no resumo do carro
@@ -2834,33 +2857,101 @@ async function familySheet(c) {
 }
 
 // Folha só com as opções de partilha de um carro
-function shareSheet(c, back) {
+function shareSheet(c, back, anim = false) {
   if (!loggedIn()) {
     toast('Cria conta ou entra para partilhares com amigos');
     authSheet('signup');
     return;
   }
   const sh = shareOf(c);
+  const readGeneral = (form) => Object.fromEntries(['on', ...Object.keys(SHARE_FIELDS)].map((k) => [k, form.elements['share_' + k].checked]));
+  const friendRows = (list) => {
+    const friends = list.filter((f) => f.status === 'accepted')
+      .sort((a, b) => friendName(a).localeCompare(friendName(b)));
+    if (!friends.length) return `<p class="group-foot">Ainda não tens amigos.</p>`;
+    return `<div class="group">${friends.map((f) => {
+      const own = !!perOf(c)[f.otherId];
+      return `<button type="button" class="row person" data-share-friend="${f.otherId}">${avatar(f.other)}
+        <span class="person-main"><b>${U.esc(friendName(f))}</b><small>${own ? shareLine(shareFor(c, f.otherId)) : 'Igual a todos'}</small></span>
+        ${own ? '<em class="pill">À parte</em>' : ''}${icon('chevronRight', 'sm muted')}</button>`;
+    }).join('')}</div>
+    <p class="group-foot">Toca num amigo para escolher só para ele o que vê (por exemplo, mostrar os gastos só à tua mãe).</p>`;
+  };
+  let friendList = friendsCache?.uid === sync.state.user.id ? friendsCache.list : null;
   openSheet({
-    title: 'Partilhar com amigos',
+    title: 'Partilhar',
+    back: anim || back === true,
     body: `<div class="card car-hero mini">${carImg(c, 'car-thumb')}<div class="car-hero-main"><b>${U.esc(carName(c))}</b>
         ${c.plate ? `<small>${U.esc(c.plate)}</small>` : ''}</div></div>
+      <p class="group-head">Todos os amigos</p>
       <div class="share-box" data-share="${sh.on ? 'on' : 'off'}">` +
       group(
-        row('Partilhar este carro', toggle('share_on', sh.on)) +
+        row('Partilhar com todos', toggle('share_on', sh.on)) +
         `<div class="share-opts">${Object.entries(SHARE_FIELDS).map(([k, l]) => row(l, toggle('share_' + k, sh[k]))).join('')}</div>`,
-        'Os teus amigos veem sempre o nome, a marca e o modelo. O resto só se estiver ligado. Abastecimentos, manutenções, lembretes e seguro nunca são partilhados.'
-      ) + '</div>',
+        'Os amigos veem sempre o nome, a marca e o modelo. O resto só se estiver ligado. Abastecimentos, manutenções, lembretes e seguro nunca são partilhados.'
+      ) + `</div>
+      <p class="group-head">Cada amigo</p>
+      <div data-share-friends>${friendList ? friendRows(friendList) : loadingBody()}</div>`,
     onMount: (form) => {
       form.elements.share_on.addEventListener('change', (e) => {
         form.querySelector('.share-box').dataset.share = e.target.checked ? 'on' : 'off';
       });
+      const seq = sheetSeq;
+      if (!friendList) social.listFriendships(sync.state.user.id).then((list) => {
+        friendList = list;
+        if (seq === sheetSeq) form.querySelector('[data-share-friends]').innerHTML = friendRows(list);
+      }).catch(() => { if (seq === sheetSeq) form.querySelector('[data-share-friends]').innerHTML = `<p class="group-foot">Sem ligação: não deu para carregar os amigos.</p>`; });
+      form.addEventListener('click', (e) => {
+        const fid = e.target.closest('[data-share-friend]')?.dataset.shareFriend;
+        if (!fid) return;
+        // guarda o que já mudaste em "todos" antes de abrir o amigo
+        c.share = { ...(c.share || {}), ...readGeneral(form) };
+        const f = friendList.find((x) => x.otherId === fid);
+        friendShareSheet(c, f, () => shareSheet(c, back, true));
+      });
     },
     onSubmit: (d, form) => {
-      c.share = Object.fromEntries(['on', ...Object.keys(SHARE_FIELDS)].map((k) => [k, form.elements['share_' + k].checked]));
-      toast(c.share.on ? 'A partilhar com os teus amigos' : 'Deixaste de partilhar este carro');
+      c.share = { ...(c.share || {}), ...readGeneral(form) };
+      toast('Partilha guardada');
       commit();
-      if (back) { back(true); return false; }
+      if (typeof back === 'function') { back(true); return false; }
+    }
+  });
+}
+
+// O que um amigo concreto vê de um carro (à parte dos outros amigos)
+function friendShareSheet(c, f, back) {
+  const fid = f.otherId;
+  const own = perOf(c)[fid];
+  const sh = shareFor(c, fid);
+  openSheet({
+    title: U.esc(friendName(f)),
+    body: `<button type="button" class="btn ghost small back" data-back>${icon('chevronRight', 'sm flip')}Voltar</button>
+      <div class="card car-hero mini">${carImg(c, 'car-thumb')}<div class="car-hero-main"><b>${U.esc(carName(c))}</b>
+        <small>O que ${U.esc(friendName(f))} vê</small></div></div>
+      <div data-own="${own ? 'on' : 'off'}" class="own-box">` +
+      group(row('Igual aos outros amigos', toggle('same', !own)),
+        own ? '' : `Agora vê o mesmo que todos: ${shareLine(shareOf(c)).replace(/^V/, 'v')}.`) +
+      `<div class="own-opts"><div class="share-box" data-share="${sh.on ? 'on' : 'off'}">` +
+      group(
+        row(`Partilhar com ${U.esc(friendName(f))}`, toggle('share_on', sh.on)) +
+        `<div class="share-opts">${Object.entries(SHARE_FIELDS).map(([k, l]) => row(l, toggle('share_' + k, sh[k]))).join('')}</div>`,
+        'Só esta pessoa vê o que ligares aqui. Os outros amigos continuam a ver o que escolheste para todos.'
+      ) + `</div></div></div>`,
+    onMount: (form) => {
+      form.elements.same.addEventListener('change', (e) => { form.querySelector('.own-box').dataset.own = e.target.checked ? 'off' : 'on'; });
+      form.elements.share_on.addEventListener('change', (e) => { form.querySelector('.own-opts .share-box').dataset.share = e.target.checked ? 'on' : 'off'; });
+      form.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) back(true); });
+    },
+    onSubmit: (d, form) => {
+      const per = { ...perOf(c) };
+      if (form.elements.same.checked) delete per[fid];
+      else per[fid] = Object.fromEntries(['on', ...Object.keys(SHARE_FIELDS)].map((k) => [k, form.elements['share_' + k].checked]));
+      c.share = { ...(c.share || {}), per };
+      commit();
+      toast(form.elements.same.checked ? `${friendName(f)} vê o mesmo que todos` : `Guardado só para ${friendName(f)}`);
+      back(true);
+      return false;
     }
   });
 }
@@ -3110,9 +3201,14 @@ function renderFriendCars(f, cars, still = false) {
     body: `<button type="button" class="btn ghost small back" data-back>${icon('chevronRight', 'sm flip')}Amigos</button>
       ${cars.length ? `<div class="stack">${cars.map(carCard).join('')}</div>`
         : `<div class="card empty"><div class="empty-ico">${icon('car')}</div><h3>Nada partilhado</h3><p>${U.esc(p.display_name || '@' + p.username)} ainda não partilhou nenhum carro contigo.</p></div>`}
+      ${S.cars.some((c) => !isMemberCar(c)) ? `<p class="group-head">O que ${U.esc(friendName(f))} vê dos teus carros</p>
+        <div class="group">${S.cars.filter((c) => !isMemberCar(c)).map((c) => `<button type="button" class="row person" data-my-share="${c.id}">${carImg(c, 'car-thumb')}
+          <span class="person-main"><b>${U.esc(carName(c))}</b><small>${shareLine(shareFor(c, f.otherId))}${perOf(c)[f.otherId] ? ' · à parte' : ''}</small></span>${icon('chevronRight', 'sm muted')}</button>`).join('')}</div>` : ''}
       <button type="button" class="btn danger wide" data-unfriend>Remover amigo</button>`,
     onMount: (form) => form.addEventListener('click', async (e) => {
       if (e.target.closest('[data-back]')) friendsSheet(true);
+      const mine = e.target.closest('[data-my-share]')?.dataset.myShare;
+      if (mine) return friendShareSheet(carById(mine), f, () => renderFriendCars(f, cars, false));
       const cmp = e.target.closest('[data-compare]');
       if (cmp) compareSheet(f, cars, +cmp.dataset.compare);
       if (e.target.closest('[data-unfriend]')) {
@@ -3546,7 +3642,7 @@ const actions = {
   'edit-rem': (el) => remForm(S.reminders.find((x) => x.id === el.dataset.id)),
   'done-rem': (el) => markDone(S.reminders.find((x) => x.id === el.dataset.id)),
   'cal-rem': (el) => { const r = S.reminders.find((x) => x.id === el.dataset.id); openICS([remEvent(r)], `vitas-${r.type}.ics`); },
-  'cal-all': () => openICS(activeReminders().filter((r) => remMode(r) !== 'km').map(remEvent), 'vitas-lembretes.ics'),
+  'cal-all': () => openICS(activeReminders().filter((r) => r.carId === car().id && remMode(r) !== 'km').map(remEvent), 'vitas-lembretes.ics'),
   'toggle-done': () => { ui.showDone = !ui.showDone; render(); },
   notif: () => enableNotifs(),
   export: () => exportBackup(),

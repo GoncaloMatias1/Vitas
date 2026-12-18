@@ -83,31 +83,42 @@ export async function remove(id) {
 }
 
 export async function friendCars(ownerId) {
-  const { data, error } = await sb().from('shared_cars').select('car_id, data, updated_at').eq('owner_id', ownerId);
+  const { data, error } = await sb().from('shared_cars').select('car_id, audience, data, updated_at').eq('owner_id', ownerId);
   if (error) throw error;
-  return data;
+  // Se houver uma partilha só para mim, é essa que conta (e "hidden" = não vejo)
+  const byCar = new Map();
+  for (const r of data || []) {
+    const cur = byCar.get(r.car_id);
+    if (!cur || (cur.audience === 'all' && r.audience !== 'all')) byCar.set(r.car_id, r);
+  }
+  return [...byCar.values()].filter((r) => r.data && !r.data.hidden);
 }
 
-// Publica (ou retira) os carros partilhados. snapshots: { carId: dados }
+// Publica (ou retira) as partilhas. rows: [{ car_id, audience, data }]
+// audience = 'all' (todos os amigos) ou o id de um amigo.
 // Só envia o que mudou desde a última vez neste aparelho.
-export async function publishShares(uid, snapshots) {
+export async function publishShares(uid, rows) {
   let prev = {};
   try { prev = JSON.parse(localStorage.getItem(HASH_KEY)) || {}; } catch { prev = {}; }
-  if (prev.uid !== uid) prev = { uid, cars: {} };
-  const next = { uid, cars: {} };
+  if (prev.uid !== uid || prev.v !== 2) prev = { uid, v: 2, cars: {} };
+  const next = { uid, v: 2, cars: {} };
+  const keep = new Set();
 
-  for (const [carId, data] of Object.entries(snapshots)) {
+  for (const { car_id, audience, data } of rows) {
+    const key = car_id + '|' + audience;
+    keep.add(key);
     const h = hash(JSON.stringify(data));
-    if (prev.cars[carId] === h) { next.cars[carId] = h; continue; }
+    if (prev.cars[key] === h) { next.cars[key] = h; continue; }
     const { error } = await sb().from('shared_cars')
-      .upsert({ owner_id: uid, car_id: carId, data, updated_at: new Date().toISOString() });
-    if (!error) next.cars[carId] = h;
+      .upsert({ owner_id: uid, car_id, audience, data, updated_at: new Date().toISOString() }, { onConflict: 'owner_id,car_id,audience' });
+    if (!error) next.cars[key] = h;
   }
 
-  // Apaga na base de dados os carros que deixaram de ser partilhados
-  const { data: rows } = await sb().from('shared_cars').select('car_id').eq('owner_id', uid);
-  for (const r of rows || []) {
-    if (!(r.car_id in snapshots)) await sb().from('shared_cars').delete().eq('owner_id', uid).eq('car_id', r.car_id);
+  // Apaga na base de dados as partilhas que deixaram de existir
+  const { data: existing } = await sb().from('shared_cars').select('car_id, audience').eq('owner_id', uid);
+  for (const r of existing || []) {
+    if (!keep.has(r.car_id + '|' + r.audience))
+      await sb().from('shared_cars').delete().eq('owner_id', uid).eq('car_id', r.car_id).eq('audience', r.audience);
   }
   localStorage.setItem(HASH_KEY, JSON.stringify(next));
 }

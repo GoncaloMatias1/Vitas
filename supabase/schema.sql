@@ -244,3 +244,31 @@ create policy "faturas: enviar" on storage.objects for insert to authenticated
   with check (bucket_id = 'faturas' and (storage.foldername(name))[1] = (select auth.uid())::text);
 create policy "faturas: apagar" on storage.objects for delete to authenticated
   using (bucket_id = 'faturas' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- 10. Partilha individual (3.6) ------------------------------------------
+-- Cada carro pode ter uma partilha para todos os amigos (audience = 'all')
+-- e partilhas próprias para amigos concretos (audience = id do amigo).
+-- Quem tem partilha própria só vê essa (e uma partilha própria com
+-- {"hidden": true} quer dizer que esse amigo não vê o carro).
+alter table public.shared_cars add column if not exists audience text not null default 'all';
+alter table public.shared_cars drop constraint if exists shared_cars_pkey;
+alter table public.shared_cars add primary key (owner_id, car_id, audience);
+alter table public.shared_cars
+  add constraint shared_cars_audience check (audience = 'all' or audience ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+create or replace function private.has_own_share(o uuid, cid text, uid uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.shared_cars s where s.owner_id = o and s.car_id = cid and s.audience = uid::text) $$;
+revoke all on function private.has_own_share(uuid, text, uuid) from public, anon;
+grant execute on function private.has_own_share(uuid, text, uuid) to authenticated;
+drop policy if exists "ver carros partilhados" on public.shared_cars;
+create policy "ver carros partilhados" on public.shared_cars for select to authenticated
+  using (
+    (select auth.uid()) = owner_id
+    or (
+      private.are_friends(owner_id, (select auth.uid()))
+      and (
+        audience = (select auth.uid())::text
+        or (audience = 'all' and not private.has_own_share(owner_id, car_id, (select auth.uid())))
+      )
+    )
+  );
