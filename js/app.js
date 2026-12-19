@@ -224,7 +224,12 @@ const sync = createSync({
     sharesDirty = true;
     render();
   },
-  onChange: () => { render(); schedulePublish(); refreshFriendCount(); scheduleFamily(800); },
+  onChange: () => {
+    if (ui.mfaUser !== sync.state.user?.id) { ui.mfaUser = sync.state.user?.id; ui.mfa = null; }
+    render();
+    if (sync.state.status === 'mfa') { askCode(); return; }
+    schedulePublish(); refreshFriendCount(); scheduleFamily(800);
+  },
   onRecovery: () => newPasswordSheet()
 });
 const loggedIn = () => !!sync.state.user;
@@ -734,7 +739,7 @@ function authFields(login) {
     </div>` +
     group(
       row('Email', `<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="nome@email.com">`) +
-      row('Password', `<input type="password" name="password" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="${login ? 'A tua password' : 'Mínimo 8 caracteres'}">`)
+      row('Password', `<input type="password" name="password" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="${login ? 'A tua password' : 'Aa, 1 e símbolo, 8+ caracteres'}">`)
     );
 }
 
@@ -1283,6 +1288,7 @@ function viewRem() {
 function syncLabel() {
   const st = sync.state;
   if (st.status === 'syncing') return 'A sincronizar…';
+  if (st.status === 'mfa') return 'À espera do código de verificação';
   if (st.status === 'error') return `Não sincronizado: ${U.esc(st.error)}`;
   if (!st.lastSyncedAt) return 'Ainda não sincronizado';
   const d = new Date(st.lastSyncedAt);
@@ -1304,10 +1310,13 @@ function accountSection() {
       <span class="item-main"><b>${U.esc(st.user.email)}</b><small class="${st.status === 'error' ? 'red' : ''}">${syncLabel()}</small></span></div>
     <button class="item" data-action="sync-now">${tile('cloud', '#34C759')}<span class="item-main"><b>Sincronizar agora</b></span></button>
     <button class="item" data-action="change-pass">${tile('key', '#FF9500')}<span class="item-main"><b>Mudar password</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="mfa">${tile('shield', '#34C759')}<span class="item-main"><b>Verificação em dois passos</b><small class="wrap">Pede um código da app de autenticação quando entras.</small></span>
+      ${ui.mfa == null ? icon('chevronRight', 'sm muted') : `<em class="pill ${ui.mfa ? '' : 'gray'}">${ui.mfa ? 'Ligada' : 'Desligada'}</em>`}</button>
   </div>`;
 }
 
 function viewProfile() {
+  if (loggedIn() && ui.mfa == null) refreshMfa();
   const last = S.settings.lastBackup;
   const cars = S.cars.map((c) => {
     const active = c.id === car()?.id;
@@ -1353,7 +1362,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.6<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 3.6.2<br>made by Gonçalo Abreu 🇵🇹</p>`;
   return split(a, b);
 }
 
@@ -2462,17 +2471,45 @@ const setBusy = (form, on) => {
 };
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
+// Regras para passwords novas
+const COMMON_PW = ['password', 'password1', '12345678', '123456789', '1234567890', 'qwerty123', 'qwertyuiop', 'abcd1234', 'aaaaaaaa', '11111111', 'iloveyou', 'benfica1', 'portugal', 'portugal1', 'porto123', 'sporting1', 'vitas123'];
+function passwordProblem(pw, email = '') {
+  if (pw.length < 8) return 'A password precisa de pelo menos 8 caracteres';
+  if (pw.length > 72) return 'Password demasiado comprida (máximo 72 caracteres)';
+  // Igual às regras do servidor (Supabase): minúscula, maiúscula, número e símbolo
+  if (!/[a-z]/.test(pw) || !/[A-Z]/.test(pw)) return 'Usa letras maiúsculas e minúsculas na password';
+  if (!/\d/.test(pw)) return 'Põe pelo menos um número na password';
+  if (!/[^A-Za-z0-9]/.test(pw)) return 'Põe pelo menos um símbolo na password (ex.: ! ? # .)';
+  const low = pw.toLowerCase();
+  if (COMMON_PW.includes(low) || /^(.)\1+$/.test(pw)) return 'Essa password é demasiado fácil de adivinhar';
+  const user = email.split('@')[0].toLowerCase();
+  if (user.length >= 4 && low.includes(user)) return 'A password não pode ter o teu email';
+  return '';
+}
+let loginFails = 0;
+let loginLock = 0;
+
 async function doAuth(form, login, done) {
   const email = form.elements.email.value.trim();
   const pw = form.elements.password.value || '';
   if (!validEmail(email)) return invalid(form, 'email', 'Email inválido');
-  // Contas novas: mínimo 8. Para entrar aceita as antigas (o Supabase permitia 6).
-  if (pw.length < (login ? 6 : 8)) return invalid(form, 'password', login ? 'Password inválida' : 'A password precisa de pelo menos 8 caracteres');
+  // Para entrar aceita as passwords antigas (o Supabase permitia 6 caracteres)
+  if (login && pw.length < 6) return invalid(form, 'password', 'Password inválida');
+  if (!login) { const bad = passwordProblem(pw, email); if (bad) return invalid(form, 'password', bad); }
+  if (login && Date.now() < loginLock) return toast(`Demasiadas tentativas. Espera ${Math.ceil((loginLock - Date.now()) / 1000)} s`);
   setBusy(form, true);
   try {
     if (login) {
-      await sync.signIn(email, pw);
+      try { await sync.signIn(email, pw); }
+      catch (err) {
+        // Cada tentativa errada aumenta a espera (o Supabase também limita no servidor)
+        loginFails++;
+        if (loginFails >= 3) loginLock = Date.now() + Math.min(300, 15 * 2 ** (loginFails - 3)) * 1000;
+        throw err;
+      }
+      loginFails = 0;
       localStorage.removeItem('vitas:guest');
+      if (await sync.needsCode().catch(() => false)) { askCode(true); return; }
       done && done();
       toast('Sessão iniciada');
     } else {
@@ -2536,12 +2573,100 @@ function authSheet(mode = 'login') {
 function newPasswordSheet() {
   openSheet({
     title: 'Nova password',
-    body: group(row('Nova password', `<input type="password" name="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres">`)),
+    body: group(row('Nova password', `<input type="password" name="password" autocomplete="new-password" placeholder="8+ caracteres">`), 'Pelo menos 8 caracteres, com maiúsculas, minúsculas, um número e um símbolo.'),
     onSubmit: (d, form) => {
-      if ((d.password || '').length < 8) return invalid(form, 'password', 'A password precisa de pelo menos 8 caracteres');
+      const bad = passwordProblem(d.password || '', sync.state.user?.email || '');
+      if (bad) return invalid(form, 'password', bad);
       setBusy(form, true);
       sync.updatePassword(d.password)
         .then(() => { closeSheet(); toast('Password alterada'); })
+        .catch((err) => { toast(authError(err)); setBusy(form, false); });
+      return false;
+    }
+  });
+}
+
+// ------------------------------------------------------------------
+// Verificação em dois passos
+// ------------------------------------------------------------------
+function refreshMfa() {
+  if (!loggedIn()) return;
+  sync.mfaEnabled().then((on) => { if (ui.mfa !== on) { ui.mfa = on; if (ui.tab === 'profile') render(); } }).catch(() => {});
+}
+const codeInput = `<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="123456">`;
+
+// Pede o código ao entrar (ou ao abrir a app com a sessão a meio)
+let askingCode = false;
+function askCode(fromLogin = false) {
+  if (askingCode && $('#sheet').classList.contains('open')) return;
+  if (!fromLogin && $('#sheet').classList.contains('open')) return;
+  askingCode = true;
+  openSheet({
+    title: 'Código de verificação',
+    submit: 'Confirmar',
+    body: `<div class="card note">${icon('shield', 'green')}<p>Abre a tua app de autenticação e escreve o código de 6 números da Vitas.</p></div>` +
+      group(row('Código', codeInput)) +
+      `<button type="button" class="btn plain wide" data-logout-code>Terminar sessão</button>`,
+    onMount: (form) => {
+      form.elements.code.focus();
+      form.addEventListener('click', (e) => { if (e.target.closest('[data-logout-code]')) { askingCode = false; closeSheet(); sync.signOut(); } });
+    },
+    onSubmit: (d, form) => {
+      if (!/^\d{6}$/.test((d.code || '').replace(/\s/g, ''))) return invalid(form, 'code', 'O código tem 6 números');
+      setBusy(form, true);
+      sync.mfaVerify(d.code)
+        .then(() => { askingCode = false; ui.mfa = true; closeSheet(); toast('Sessão iniciada'); })
+        .catch((err) => { toast(authError(err)); setBusy(form, false); form.elements.code.value = ''; });
+      return false;
+    }
+  });
+}
+
+async function mfaSheet() {
+  if (!loggedIn()) return;
+  openSheet({ title: 'Dois passos', body: loadingBody() });
+  const seq = sheetSeq;
+  let on;
+  try { on = await sync.mfaEnabled(); } catch (err) { if (seq === sheetSeq) toast(authError(err)); return; }
+  if (seq !== sheetSeq) return;
+  ui.mfa = on;
+  if (on) {
+    openSheet({
+      title: 'Dois passos',
+      still: true,
+      body: `<div class="card note">${icon('check', 'green')}<p>A verificação em dois passos está <b>ligada</b>. Quando entrares num telemóvel novo, a Vitas pede-te o código da app de autenticação.</p></div>
+        <button type="button" class="btn danger wide" data-mfa-off>Desligar</button>`,
+      onMount: (form) => form.addEventListener('click', async (e) => {
+        if (!e.target.closest('[data-mfa-off]')) return;
+        if (!confirm('Desligar a verificação em dois passos? A conta fica protegida só pela password.')) return;
+        try { await sync.mfaDisable(); ui.mfa = false; toast('Verificação em dois passos desligada'); closeSheet(); render(); }
+        catch (err) { toast(authError(err)); }
+      })
+    });
+    return;
+  }
+  let f;
+  try { f = await sync.mfaStart(); } catch (err) { if (seq === sheetSeq) { toast(authError(err)); closeSheet(); } return; }
+  if (seq !== sheetSeq) return;
+  // O Supabase dá o QR como SVG num data: URL sem codificar; codifica-o
+  const svg = /^data:image\/svg\+xml[^,]*,/.test(f.qr) ? f.qr.slice(f.qr.indexOf(',') + 1) : '';
+  const qrOk = svg.trim().startsWith('<svg');
+  const qrSrc = qrOk ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) : '';
+  openSheet({
+    title: 'Dois passos',
+    submit: 'Ligar',
+    still: true,
+    body: `<p class="group-foot">1. Instala uma app de autenticação (por exemplo, a app Palavras-passe do iPhone, o Google Authenticator ou o Microsoft Authenticator).</p>
+      <p class="group-foot">2. Lê este código QR com essa app, ou toca em “Adicionar à app”.</p>
+      ${qrOk ? `<div class="card mfa-qr"><img alt="Código QR" src="${qrSrc}"></div>` : ''}
+      <a class="btn plain wide" href="${U.esc(f.uri)}">${icon('key')}Adicionar à app</a>
+      <p class="group-foot">Ou escreve esta chave à mão: <b class="mfa-secret">${U.esc(f.secret.replace(/(.{4})/g, '$1 ').trim())}</b></p>
+      <p class="group-foot">3. Escreve o código de 6 números que aparece na app.</p>` + group(row('Código', codeInput)),
+    onSubmit: (d, form) => {
+      if (!/^\d{6}$/.test((d.code || '').replace(/\s/g, ''))) return invalid(form, 'code', 'O código tem 6 números');
+      setBusy(form, true);
+      sync.mfaVerify(d.code, f.id)
+        .then(() => { ui.mfa = true; closeSheet(); toast('Verificação em dois passos ligada'); render(); })
         .catch((err) => { toast(authError(err)); setBusy(form, false); });
       return false;
     }
@@ -3659,6 +3784,7 @@ const actions = {
   unguest: () => { localStorage.removeItem('vitas:guest'); ui.authMode = 'signup'; render(); },
   'sync-now': () => sync.syncNow(),
   'change-pass': () => newPasswordSheet(),
+  mfa: () => mfaSheet(),
   friends: () => friendsSheet(),
   'family-car': (el) => familySheet(carById(el.dataset.id)),
   'delete-account': () => deleteAccountSheet(),

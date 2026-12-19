@@ -272,3 +272,56 @@ create policy "ver carros partilhados" on public.shared_cars for select to authe
       )
     )
   );
+
+-- 11. Verificação em dois passos (3.6.1) ---------------------------------
+-- Quem ligou a verificação em dois passos (app de autenticação) só consegue
+-- ler ou mudar dados depois de pôr o código: sessão com aal2.
+-- Quem não a ligou continua a funcionar como antes.
+create or replace function private.mfa_ok()
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select coalesce((select auth.jwt()->>'aal'), '') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors f where f.user_id = (select auth.uid()) and f.status = 'verified')
+$$;
+revoke all on function private.mfa_ok() from public, anon;
+grant execute on function private.mfa_ok() to authenticated;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['user_data','profiles','friendships','shared_cars','family_cars','family_members'] loop
+    execute format('drop policy if exists "dois passos" on public.%I', t);
+    execute format('create policy "dois passos" on public.%I as restrictive for all to authenticated using (private.mfa_ok()) with check (private.mfa_ok())', t);
+  end loop;
+end $$;
+
+drop policy if exists "faturas: dois passos" on storage.objects;
+create policy "faturas: dois passos" on storage.objects as restrictive for all to authenticated
+  using (bucket_id <> 'faturas' or private.mfa_ok())
+  with check (bucket_id <> 'faturas' or private.mfa_ok());
+
+create or replace function public.find_profile(uname text)
+returns table(id uuid, username text, display_name text)
+language sql stable security definer set search_path = ''
+as $$
+  select p.id, p.username, p.display_name
+  from public.profiles p
+  where p.username = lower(trim(uname)) and private.mfa_ok()
+  limit 1
+$$;
+
+create or replace function public.delete_my_account()
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Sem sessão iniciada';
+  end if;
+  if not private.mfa_ok() then
+    raise exception 'Confirma primeiro o código da verificação em dois passos';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;

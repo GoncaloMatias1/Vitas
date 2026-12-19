@@ -50,7 +50,9 @@ export function authError(e) {
   if (m.includes('invalid login')) return 'Email ou password errados';
   if (m.includes('not confirmed')) return 'Confirma primeiro o teu email (vê a caixa de entrada)';
   if (m.includes('already registered') || m.includes('already been registered')) return 'Já existe uma conta com este email';
-  if (m.includes('password should') || m.includes('weak')) return 'Password demasiado fraca (usa pelo menos 8 caracteres, com letras e números)';
+  if (m.includes('password should') || m.includes('weak')) return 'Password demasiado fraca: usa 8+ caracteres com maiúsculas, minúsculas, um número e um símbolo';
+  if (m.includes('invalid totp') || m.includes('invalid code') || (m.includes('code') && m.includes('expired'))) return 'Código errado ou expirado';
+  if (m.includes('aal2') || m.includes('dois passos')) return 'Põe primeiro o código da verificação em dois passos';
   if (m.includes('rate limit') || m.includes('too many')) return 'Demasiadas tentativas. Espera um pouco e tenta de novo';
   if (m.includes('valid email') || m.includes('invalid email')) return 'Email inválido';
   if (m.includes('failed to fetch') || m.includes('network')) return 'Sem ligação à internet';
@@ -90,6 +92,10 @@ export function createSync({ getData, applyData, onChange, onRecovery }) {
     if (!st.user || !sb()) return;
     if (busy) { again = true; return; }
     busy = true;
+    try {
+      // Verificação em dois passos ligada mas código ainda não posto: não sincroniza
+      if (await needsCode()) { st.status = 'mfa'; st.error = null; busy = false; again = false; emit(); return; }
+    } catch { /* sem rede: segue e falha mais abaixo */ }
     st.status = 'syncing';
     st.error = null;
     emit();
@@ -161,12 +167,48 @@ export function createSync({ getData, applyData, onChange, onRecovery }) {
 
   const redirect = () => location.origin + location.pathname;
 
+  // ---------- Verificação em dois passos (app de autenticação, TOTP) ----------
+  async function needsCode() {
+    const { data, error } = await sb().auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error) throw error;
+    return data.nextLevel === 'aal2' && data.currentLevel !== 'aal2';
+  }
+  async function totpFactors() {
+    const { data, error } = await sb().auth.mfa.listFactors();
+    if (error) throw error;
+    return data.all.filter((f) => f.factor_type === 'totp');
+  }
+
   return {
     state: st,
     init,
     syncNow,
     markDirty,
     configured: () => !!sb(),
+    needsCode,
+    async mfaEnabled() { return (await totpFactors()).some((f) => f.status === 'verified'); },
+    // Começa a ligar: devolve o QR e o segredo para a app de autenticação
+    async mfaStart() {
+      for (const f of await totpFactors()) if (f.status !== 'verified') await sb().auth.mfa.unenroll({ factorId: f.id });
+      const { data, error } = await sb().auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Vitas ' + Date.now() });
+      if (error) throw error;
+      return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri };
+    },
+    // Confirma um código (a ligar, ou ao entrar). Sem factorId usa o já ligado.
+    async mfaVerify(code, factorId = null) {
+      const id = factorId || (await totpFactors()).find((f) => f.status === 'verified')?.id;
+      if (!id) throw new Error('Sem verificação em dois passos');
+      const { error } = await sb().auth.mfa.challengeAndVerify({ factorId: id, code: String(code).replace(/\s/g, '') });
+      if (error) throw error;
+      setTimeout(syncNow, 0);
+    },
+    async mfaDisable() {
+      for (const f of await totpFactors()) {
+        const { error } = await sb().auth.mfa.unenroll({ factorId: f.id });
+        if (error) throw error;
+      }
+      await sb().auth.refreshSession();
+    },
     async signIn(email, password) {
       const { error } = await sb().auth.signInWithPassword({ email, password });
       if (error) throw error;
