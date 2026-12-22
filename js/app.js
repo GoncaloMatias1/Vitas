@@ -1049,7 +1049,9 @@ function viewFuel(c) {
     <h4 class="section ${gi === 0 ? 'first' : ''}">${U.monthLabel(k)}<span>${U.eur(sum(items, 'total'))}</span></h4>
     <div class="card list">${items.map((f) => energyRow(f, f.kind === 'elec' ? elecSt : fuelSt)).join('')}</div>`).join('');
 
-  const hint = st.avg == null
+  const hint = st.avg == null && st.waitFull && !elec
+    ? `<p class="hint">Primeiro atesto feito a ${U.dateShort(st.waitFull)}. O consumo real aparece no próximo atesto (enche até o bocal disparar e marca “Atestei”).</p>`
+    : st.avg == null
     ? `<p class="hint">${elec ? 'Regista mais um carregamento para ver o consumo.' : 'Regista mais um abastecimento para ver o consumo.'}</p>`
     : st.estimated ? `<p class="hint">Estimativa desde ${U.dateShort(st.estFrom)}. Só é fiável se registaste todos os ${elec ? 'carregamentos' : 'abastecimentos'} desde aí. Fica exata a partir de dois ${elec ? 'carregamentos até ao nível habitual' : 'atestos'}.</p>`
     : st.method === 'soc' ? '<p class="hint">Calculado pela percentagem da bateria.</p>' : '';
@@ -1064,7 +1066,7 @@ function viewFuel(c) {
     <div class="hero-main">
       <small>Consumo médio</small>
       <div class="big">${st.estimated ? '<i>≈</i>' : ''}${U.num(st.avg, 1)}<span>${unit}/100 km</span></div>
-      ${consRating(c, st.avg, elec)}
+      ${st.estimated ? '' : consRating(c, st.avg, elec)}
       ${hint}
     </div>
     <div class="hero-side">
@@ -1362,7 +1364,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.6.2<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 3.6.3<br>made by Gonçalo Abreu 🇵🇹</p>`;
   return split(a, b);
 }
 

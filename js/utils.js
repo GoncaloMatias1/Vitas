@@ -130,8 +130,13 @@ export function fuelStats(entries) {
   // seguidos: cada "falta registar o anterior" começa um troço novo, porque
   // antes dele faltam litros. Somam-se os litros e os km de todos os troços
   // com pelo menos dois registos (o primeiro de cada troço só marca o início).
-  let est = null, estCost = null, estFrom = null;
-  if (!totD) {
+  let est = null, estCost = null, estFrom = null, waitFull = null;
+  // Já há um atesto mas ainda não há dois: os litros desse atesto repõem
+  // combustível gasto antes de começares a registar, por isso qualquer
+  // estimativa dava um consumo falso. Espera-se pelo próximo atesto.
+  const firstFull = s.find((e) => e.full);
+  if (!totD && firstFull) waitFull = firstFull.date;
+  else if (!totD) {
     const runs = [];
     s.forEach((e, i) => { if (i === 0 || e.missed) runs.push([]); runs[runs.length - 1].push(e); });
     let L = 0, C = 0, D = 0;
@@ -152,6 +157,7 @@ export function fuelStats(entries) {
     avgCost: totD ? (totC / totD) * 100 : estCost,
     estimated: !totD && est != null,
     estFrom,
+    waitFull,
     last: last ? last.l100 : null,
     totalSpent: s.reduce((a, e) => a + (+e.total || 0), 0),
     totalLiters: s.reduce((a, e) => a + (+e.liters || 0), 0),
