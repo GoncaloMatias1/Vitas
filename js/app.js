@@ -822,13 +822,19 @@ function remSub(r) {
   return k.byKm ? `Passou ${U.km(k.v)} dos ${U.km(r.dueKm)}` : `Passou há ${k.v} ${k.unit}, a ${U.dateShort(r.dueDate)}`;
 }
 const remsOf = (c) => activeReminders().filter((x) => x.carId === c.id).sort((a, b) => effDate(a).localeCompare(effDate(b)));
-// O prazo mais próximo, no topo do painel, com o botão para o dar como feito
+// No Carro só aparece o prazo que falta uma semana ou menos, ou que já passou
 function nextRem(c) {
-  const r = remsOf(c)[0];
-  if (!r) return `<div class="act"><button data-action="goto" data-tab="rem"><h2>Sem prazos marcados</h2><p>Inspeção, IUC, seguro ou revisão.</p></button><button class="btn go" data-action="add-rem">Marcar</button></div>`;
-  const st = remStatus(r);
+  const r = remsOf(c)[0], week = U.toISO(new Date(Date.now() + 7 * 86400000));
+  if (!r || (effDate(r) > week && !remCount(r).late)) return '';
   return `<div class="act"><button data-action="edit-rem" data-id="${r.id}"><h2>${remHead(r)}</h2><p>${remSub(r)}</p></button>
-    ${st.cls === 'green' ? '' : `<button class="btn go ${st.cls}" data-action="done-rem" data-id="${r.id}">Feito</button>`}</div>`;
+    <button class="btn go ${remStatus(r).cls === 'red' ? 'red' : 'orange'}" data-action="done-rem" data-id="${r.id}">Feito</button></div>`;
+}
+// Prazos que todos os carros têm e que neste ainda não estão marcados
+function missingRems(c) {
+  const types = ['inspecao', ...(isEV(c) ? [] : ['iuc']), 'seguro', 'revisao'] // elétricos: isentos de IUC
+    .filter((t) => !activeReminders().some((x) => x.carId === c.id && x.type === t));
+  return types.length ? `${sec('Por marcar')}<div class="list">${types.map((t) => `<button class="item" data-action="add-rem" data-type="${t}">${tile(REM_TYPES[t].icon, REM_TYPES[t].color)}
+      <span class="item-main"><b>${REM_TYPES[t].label}</b><small>Sem data definida</small></span><em class="pill">Definir</em></button>`).join('')}</div>` : '';
 }
 // De que é feito o custo do carro
 function costParts(c) {
@@ -852,19 +858,6 @@ function viewCar(c) {
   const kms = [...fuel.map((f) => +f.km), ...maint.map((m) => +m.km)].filter(Boolean);
   const dist = kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0;
   const perKm = dist > 0 ? (fuelT + maintT) / dist : null;
-
-  const extraTypes = ['oleo', 'pneus', 'correia'].filter((t) => activeReminders().some((x) => x.carId === c.id && x.type === t));
-  const deadlines = ['inspecao', ...(isEV(c) ? [] : ['iuc']), 'seguro', 'revisao', ...extraTypes].map((type) => { // elétricos: isentos de IUC
-    const t = REM_TYPES[type];
-    const r = activeReminders().filter((x) => x.carId === c.id && x.type === type).sort((a, b) => effDate(a).localeCompare(effDate(b)))[0];
-    if (!r)
-      return `<button class="item" data-action="add-rem" data-type="${type}">${tile(t.icon, t.color)}
-        <span class="item-main"><b>${t.label}</b><small>Sem data definida</small></span><em class="pill">Definir</em></button>`;
-    const st = remStatus(r);
-    return `<button class="item" data-action="edit-rem" data-id="${r.id}">${tile(t.icon, t.color)}
-      <span class="item-main"><b>${U.esc(remTitle(r))}</b><small>${st.sub}</small></span>
-      <em class="pill ${st.cls}">${st.pill}</em></button>`;
-  }).join('');
 
   const kv = (label, value) => (value == null || value === '' ? '' : `<div class="kv"><span>${label}</span><b>${value}</b></div>`);
   const details = [
@@ -904,7 +897,7 @@ function viewCar(c) {
         ${kv('Próximo pagamento', insDate ? U.dateLong(insDate) : '')}
         ${kv('Pagamento', [INS_PAY[c.insurancePay], c.insuranceCost != null ? U.eur(c.insuranceCost) : ''].filter(Boolean).join(', '))}
       </div>`
-    : ''; // sem dados: o seguro já aparece nos Prazos, com o botão Definir
+    : ''; // sem dados: o seguro aparece nos Lembretes, com o botão Definir
 
   const lastFuel = [...fuel].sort(byDateDesc)[0];
   const lastMaint = [...maint].sort(byDateDesc)[0];
@@ -920,6 +913,7 @@ function viewCar(c) {
   const monthT = inMonth(fuel, 'total') + inMonth(maint, 'cost') + inMonth(expOf(c.id), 'amount');
   const parts = costParts(c);
   const photo = safePhoto(c.photo);
+  const idText = U.esc([c.version, c.year].filter(Boolean).join(', ')), facts = heroFacts(c);
 
   return `${photo || isMemberCar(c) ? '' : `<button class="add-photo" data-action="car-photo" data-id="${c.id}">${icon('camera')}<span><b>Põe aqui a foto do teu carro</b><small>Aparece no topo desta página.</small></span></button>`}
     ${nextRem(c)}
@@ -930,15 +924,13 @@ function viewCar(c) {
     </div>
     ${photo && !isMemberCar(c) && !lightsOf(c) && !S.settings.noMark?.includes(c.id) ? notice('mark-car', 'Marca os faróis na foto', 'Dois toques, e acendem no modo escuro.', `data-id="${c.id}"`, 'mark-hide') : ''}
     ${newsBanner()}${recapBanner()}${installBanner()}${backupBanner()}
-    <div class="car-id">${plate(c.plate, c.firstReg)}<span>${U.esc([c.version, c.year].filter(Boolean).join(', '))}</span></div>
+    ${idText || c.plate || facts ? `<h3 class="car-id">${idText || 'Ficha'}${plate(c.plate, c.firstReg)}</h3>` : ''}
     ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
     ${photo && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
-    ${heroFacts(c)}
+    ${facts}
     ${kmCard(c)}
     ${monthlyCard(c, ['fuel', 'elec', 'maint', 'exp'], 'Quanto o carro custa por mês')}
     ${parts.length ? `<div class="total"><span>Total gasto até hoje</span><b>${U.eur(fuelT + maintT)}</b></div>${splitBar(parts)}` : ''}
-    ${sec('Prazos')}
-    <div class="list">${deadlines}</div>
     ${shareRow(c)}
     ${sec('Detalhes')}
     <div class="kvs">${details || '<p>Ainda sem detalhes.</p>'}</div>
@@ -1313,11 +1305,12 @@ function viewRem() {
 
   if (!active.length && !done.length)
     return emptyState('bell', 'Sem lembretes',
-      'Cria lembretes para a inspeção, o IUC, o seguro ou a próxima revisão.', 'add-rem', 'Criar lembrete') + '' + notif;
+      'Cria lembretes para a inspeção, o IUC, o seguro ou a próxima revisão.', 'add-rem', 'Criar lembrete') + missingRems(car()) + notif;
 
   return `${active.length ? `<div class="rems">${remCard(active[0])}${active.slice(1).map(remCard).join('')}</div>
     <button class="btn plain wide" data-action="cal-all">${icon('calendar')}Adicionar todos ao Calendário</button>`
     : '<div class="hero"><h2>Está tudo em dia</h2><p>Nenhum prazo pendente neste carro.</p></div>'}
+  ${missingRems(car())}
   ${notif}
   ${done.length ? `<button class="more" data-action="toggle-done" aria-expanded="${ui.showDone}">Concluídos (${done.length}) ${icon('chevronRight', 'sm')}</button>
     <div class="fold ${ui.showDone ? 'on' : ''}"><div class="rems">${done.map(remCard).join('')}</div></div>` : ''}`;
@@ -1405,7 +1398,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar conta</b></span>${go}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 5.2.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 5.2.2<br>made by Gonçalo Abreu 🇵🇹</p>`;
 }
 
 // ------------------------------------------------------------------
