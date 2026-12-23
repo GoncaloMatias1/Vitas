@@ -8,7 +8,7 @@ const TAB_H = 62, ROW = 54;
 
 export function createScene({ tabs, onTab, onStageTap }) {
   const stage = createStage($('#gl')), { S, calm } = stage;
-  const root = document.body, panel = $('#panel'), scroller = $('#scroller'), main = $('#main'), bar = $('#tabbar'), touch = $('#touch'), menuEl = $('#menu');
+  const root = document.body, panel = $('#panel'), scroller = $('#scroller'), main = $('#main'), bar = $('#tabbar'), touch = $('#touch'), menuEl = $('#menu'), bigEl = $('#big');
   let W = 390, H = 844, V = 390, top = 14, sb = 0, dock = false;
   // raised: topo do painel logo por baixo do cabeçalho; rest: onde fica parado
   let P = { x: 0, w: 390, raised: 170, rest: 340, bottom: 740 }, T = { x: 14, y: 750, w: 362 };
@@ -28,7 +28,8 @@ export function createScene({ tabs, onTab, onStageTap }) {
     dock = st.app && W > H && W >= 640;
     const w = dock ? clamp(W * .42, 330, 560) : W;
     V = W - (dock ? w : 0);
-    const raised = Math.round(top + (st.big ? 108 : 62));
+    // o texto do cabeçalho pode ter várias linhas: o painel começa sempre abaixo dele
+    const raised = Math.round(top + Math.max(st.big ? 108 : 62, 34 + (st.app ? bigEl.offsetHeight : 0) + 10));
     P = dock ? { x: V, w, raised: 0, rest: 0, bottom: H }
       : { x: 0, w: W, raised, rest: raised, bottom: H - (st.app ? tabGap() + TAB_H + 6 : 0) };
     // a foto só aparece no separador Carro: o painel desce para a deixar ver
