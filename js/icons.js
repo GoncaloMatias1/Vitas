@@ -1,6 +1,8 @@
 // Ícones em linha, ao estilo SF Symbols (desenhados de raiz).
 const P = {
-  lamp: '<path d="M13 5.5c4 0 7.5 2.6 7.5 6.5s-3.5 6.5-7.5 6.5c-1.3-1.8-2-4-2-6.500s.7-4.700 2-6.500zM8 7L3 6M7.300 10.500l-4.800-.2M7.300 14l-4.800.5M8 17.300l-5 1.400"/>',
+  lamp: '<path d="M13 5.5c4 0 7.5 2.6 7.5 6.5s-3.5 6.5-7.5 6.5c-1.3-1.8-2-4-2-6.500s.7-4.700 2-6.500z"/><path class="beam" d="M8 7L3 6M7.300 10.500l-4.800-.2M7.300 14l-4.800.5M8 17.300l-5 1.400"/>',
+  sync: '<path d="M4.500 12a7.500 7.500 0 0 1 12.900-5.200L20 9M20 4.500V9h-4.500M19.500 12a7.500 7.500 0 0 1-12.900 5.200L4 15M4 19.500V15h4.500"/>',
+  swap: '<path d="M7 4v14M7 4L3.500 7.500M7 4l3.500 3.500M17 20V6M17 20l-3.500-3.500M17 20l3.500-3.500"/>',
   close: '<path d="M7 7l10 10M17 7L7 17"/>',
   cutout: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M6.500 15v-2.500l1.500-3.500h8l1.500 3.500V15z"/>',
   fuel: '<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M6 8h6M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
@@ -10,7 +12,7 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   chevronDown: '<path d="M7 10l5 5 5-5"/>',
   chevronRight: '<path d="M10 7l5 5-5 5"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  check: '<path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   road: '<path d="M8 3L4 21M16 3l4 18M12 4v3M12 10.5v3M12 17v3"/>',
   parking: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M9.5 17V7.5h3.5a2.75 2.75 0 0 1 0 5.5H9.5"/>',

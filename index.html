@@ -7,7 +7,7 @@
   <meta name="color-scheme" content="light dark">
   <style>html,body{background:#000}</style>
   <!-- Política de segurança: só corre código da própria app e só fala com o Supabase do projeto -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tralrlccaltkxbwdrtgj.supabase.co wss://tralrlccaltkxbwdrtgj.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tralrlccaltkxbwdrtgj.supabase.co wss://tralrlccaltkxbwdrtgj.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Vitas</title>
@@ -84,17 +84,13 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="loading">
-  <!-- O cenário: parede, números, carro e vidro, tudo desenhado em js/stage.js -->
+  <!-- O cenário: parede, foto e vidro, tudo desenhado em js/stage.js -->
   <canvas id="gl" aria-hidden="true"></canvas>
-  <div id="touch" role="img" aria-label="O teu carro. Arrasta para o rodar, toca para dar sinal de luzes."></div>
-
-  <!-- Etiqueta que aponta para o depósito, a roda ou o para-brisas -->
-  <svg id="tagline" aria-hidden="true"><path/><g><circle r="9"/><circle r="4"/></g></svg>
-  <div id="tag"><b></b><span></span></div>
+  <div id="touch" role="img" aria-label="Foto do teu carro. Toca para dar sinal de luzes."></div>
 
   <header class="top">
-    <button class="who" id="carChip" type="button"><h1 id="title"></h1><i id="chev"></i></button>
-    <p id="say" aria-live="polite"></p>
+    <button class="who" id="carChip" type="button" aria-haspopup="menu" aria-expanded="false"><h1 id="title"></h1><i id="chev"></i></button>
+    <button class="big" id="big" type="button"><span id="roll"></span><span class="unit"><b id="say"></b><small id="of"></small></span></button>
     <button class="round-btn" id="lampBtn" type="button" aria-label="Acender os faróis"></button>
     <button class="round-btn" id="addBtn" type="button" aria-label="Adicionar" aria-haspopup="menu" aria-expanded="false"></button>
   </header>
