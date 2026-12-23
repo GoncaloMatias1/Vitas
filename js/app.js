@@ -46,36 +46,36 @@ const CAR_ENERGY = [...CAR_FUELS, 'Híbrido plug-in', 'Elétrico'];
 const CHARGE_TYPES = { casa: 'Casa', ac: 'Posto público (AC)', dc: 'Carregamento rápido (DC)', trabalho: 'Trabalho', outro: 'Outro' };
 
 const MAINT_CATS = {
-  revisao: { label: 'Revisão', icon: 'engine', color: '#FF9F5A' },
-  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: '#FFD08A' },
-  pneus: { label: 'Pneus', icon: 'tyre', color: '#BDA4FF' },
-  travoes: { label: 'Travões', icon: 'brake', color: '#F2A0DC' },
-  bateria: { label: 'Bateria', icon: 'battery', color: '#4FE08A' },
+  revisao: { label: 'Revisão', icon: 'engine', color: '#FF9340' },
+  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: '#F7BE55' },
+  pneus: { label: 'Pneus', icon: 'tyre', color: '#6FD8FF' },
+  travoes: { label: 'Travões', icon: 'brake', color: '#FF6B5E' },
+  bateria: { label: 'Bateria', icon: 'battery', color: '#3DDC84' },
   reparacao: { label: 'Reparação', icon: 'wrench', color: '#B9C0CC' },
-  outro: { label: 'Outro', icon: 'dots', color: '#F2A0DC' }
+  outro: { label: 'Outro', icon: 'dots', color: '#E3B98F' }
 };
 
 // Outras despesas do carro (para o custo real por km)
 const EXP_CATS = {
-  portagens: { label: 'Portagens', icon: 'road', color: '#52D9D0' },
-  estacionamento: { label: 'Estacionamento', icon: 'parking', color: '#6FB7FF' },
-  lavagem: { label: 'Lavagem', icon: 'wash', color: '#7FE3F5' },
-  seguro: { label: 'Seguro', icon: 'shield', color: '#BDA4FF' },
-  iuc: { label: 'IUC', icon: 'doc', color: '#6FB7FF' },
-  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#4FE08A' },
-  multa: { label: 'Multa', icon: 'alert', color: '#FF7D6E' },
-  outro: { label: 'Outra despesa', icon: 'euro', color: '#F2A0DC' }
+  portagens: { label: 'Portagens', icon: 'road', color: '#2ED3C4' },
+  estacionamento: { label: 'Estacionamento', icon: 'parking', color: '#4DA8FF' },
+  lavagem: { label: 'Lavagem', icon: 'wash', color: '#6FD8FF' },
+  seguro: { label: 'Seguro', icon: 'shield', color: '#2ED3C4' },
+  iuc: { label: 'IUC', icon: 'doc', color: '#4DA8FF' },
+  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#3DDC84' },
+  multa: { label: 'Multa', icon: 'alert', color: '#FF6B5E' },
+  outro: { label: 'Outra despesa', icon: 'euro', color: '#E3B98F' }
 };
 const EXP_COLOR = 'var(--other)';
 
 const REM_TYPES = {
-  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#4FE08A' },
-  iuc: { label: 'IUC', icon: 'doc', color: '#6FB7FF' },
-  seguro: { label: 'Seguro', icon: 'shield', color: '#BDA4FF' },
-  revisao: { label: 'Revisão', icon: 'engine', color: '#FF9F5A' },
-  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: '#FFD08A' },
-  pneus: { label: 'Pneus', icon: 'tyre', color: '#BDA4FF' },
-  pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: '#52D9D0' },
+  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#3DDC84' },
+  iuc: { label: 'IUC', icon: 'doc', color: '#4DA8FF' },
+  seguro: { label: 'Seguro', icon: 'shield', color: '#2ED3C4' },
+  revisao: { label: 'Revisão', icon: 'engine', color: '#FF9340' },
+  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: '#F7BE55' },
+  pneus: { label: 'Pneus', icon: 'tyre', color: '#6FD8FF' },
+  pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: '#2ED3C4' },
   correia: { label: 'Correia de distribuição', icon: 'belt', color: '#B9C0CC' },
   outro: { label: 'Outro', icon: 'bell', color: '#FF9DB8' }
 };
@@ -287,8 +287,9 @@ function commit() {
 // Componentes
 // ------------------------------------------------------------------
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
-// Sem cor: para o que não é um tipo de gasto nem um estado (menus, prazos)
-const plainTile = (ic, cls = '') => `<span class="tile plain ${cls}">${icon(ic)}</span>`;
+// Ícones de menus: cada um tem sempre a mesma cor em toda a app
+const ICON_COLOR = { cloud: '#4DA8FF', key: '#FF9340', shield: '#3DDC84', user: '#4DA8FF', users: '#3DDC84', info: '#9FC3E8', share: '#3DDC84', download: '#4DA8FF', table: '#2ED3C4', calendar: '#F7BE55', phone: '#6FD8FF', print: '#FF9340', logout: '#9FC3E8', trash: '#FF6B5E', bell: '#F7BE55', camera: '#6FD8FF' };
+const menuTile = (ic) => tile(ic, ICON_COLOR[ic] || 'var(--lamp)');
 // Matrícula portuguesa. As chapas dos formatos 00-00-AA e 00-AA-00 têm à
 // direita uma faixa amarela com o ano (em cima) e o mês da 1.ª matrícula.
 // As da série nova (AA 00 AA, desde 2020) não têm faixa nem traços.
@@ -304,6 +305,7 @@ function plateNeedsDate(c) {
 // se houver mais de 3. iPad: grelha ao lado da foto.
 const FUEL_SHORT = { 'Gasolina 95': ['Gasolina', '95'], 'Gasolina 98': ['Gasolina', '98'], 'Híbrido plug-in': ['Plug-in', 'híbrido'], 'Elétrico': ['Eletricidade', ''] };
 const FACT_KEYS = { hp: 'Potência', torque: 'Binário', fuel: 'Combustível', cc: 'Cilindrada', gearbox: 'Caixa', drive: 'Tração', battery: 'Bateria', range: 'Autonomia', weight: 'Peso', seats: 'Lugares', doors: 'Portas', euro: 'Norma Euro', color: 'Cor' };
+const FACT_ICON = { hp: ['gauge', '#FF9340'], torque: ['tire', '#6FD8FF'], fuel: ['fuel', '#4DA8FF'], cc: ['engine', '#F7BE55'], gearbox: ['wrench', '#2ED3C4'], drive: ['tyre', '#3DDC84'], battery: ['battery', '#3DDC84'], range: ['road', '#2ED3C4'], weight: ['disc', '#9FC3E8'], seats: ['user', '#4DA8FF'], doors: ['car', '#F7BE55'], euro: ['cloud', '#3DDC84'], color: ['drop', 'var(--lamp)'] };
 const FACTS_PHONE = 4;
 function factsOf(c) {
   const num = (v, d = 0) => U.num(v, d);
@@ -341,7 +343,7 @@ function heroFacts(c) {
   // iPad: os escolhidos primeiro e depois os outros (até 9)
   const ordered = [...phone, ...all.filter((f) => !pk.has(f.k))];
   return `<div class="facts ${phone.length ? '' : 'none'}" style="--n:${Math.max(phone.length, 1)};--m:${Math.min(ordered.length, 6)}">${ordered.map((f, i) =>
-    `<div class="${pk.has(f.k) ? 'on' : ''} ${i >= 6 ? 'extra' : ''}"><b>${U.esc(f.v)}</b><small>${U.esc(f.u) || f.label}</small></div>`).join('')}</div>`;
+    `<div class="${pk.has(f.k) ? 'on' : ''} ${i >= 6 ? 'extra' : ''}"><i style="--c:${FACT_ICON[f.k][1]}">${icon(FACT_ICON[f.k][0])}</i><b>${U.esc(f.v)}</b><small>${U.esc(f.u) || f.label}</small></div>`).join('')}</div>`;
 }
 
 function plate(p, firstReg) {
@@ -363,38 +365,12 @@ function plate(p, firstReg) {
 // Só aceita fotos guardadas pela própria app (imagem em base64). Assim, dados
 // vindos de outra pessoa (amigos) nunca conseguem injetar código na página.
 const safePhoto = (p) => (typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : null);
-// Modelos 3D que se podem escolher em vez da foto
-const MODELS = { vitara: { name: 'Suzuki Vitara', thumb: 'icons/vitara3d.png' } };
-const modelOf = (c) => (Object.hasOwn(MODELS, c?.model3d) ? c.model3d : null);
 const carImg = (c, cls) => {
-  const m = modelOf(c);
-  const p = m ? null : safePhoto(c?.photo);
-  // Sem foto nem modelo: um desenho neutro de um carro
-  if (!m && !p) return `<span class="${cls} nopic">${icon('car')}</span>`;
-  return `<img src="${m ? MODELS[m].thumb : p}" alt="" class="${cls} ${m ? 'model' : 'photo'}">`;
+  const p = safePhoto(c?.photo);
+  // Sem foto: um desenho neutro de um carro
+  if (!p) return `<span class="${cls} nopic">${icon('car')}</span>`;
+  return `<img src="${p}" alt="" class="${cls} photo">`;
 };
-
-// A matrícula desenhada no modelo é a do próprio carro, nunca está no código
-function plateFor3d(c) {
-  const raw = String(c.plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const band = /^([0-9]{4}[A-Z]{2}|[0-9]{2}[A-Z]{2}[0-9]{2})$/.test(raw) && c.firstReg
-    ? [c.firstReg.slice(2, 4), c.firstReg.slice(5, 7)] : null;
-  return { plate: c.plate ? U.fmtPlate(c.plate) : '', band };
-}
-// O 3D (cerca de 600 KB) só é carregado quando há um carro que o usa
-let model3dLib = null;
-async function mount3d() {
-  const box = document.querySelector('#main [data-model3d]');
-  if (!box) return;
-  const c = carById(box.dataset.id);
-  try {
-    model3dLib ||= await import('./vendor/vitara3d.js');
-    if (box.isConnected) { model3dLib.show(box, plateFor3d(c)); box.querySelector('img')?.remove(); }
-  } catch {
-    model3dLib = null;
-    if (box.isConnected) box.innerHTML = `<img src="${MODELS[modelOf(c)].thumb}" alt="">`;
-  }
-}
 
 // ------------------------------------------------------------------
 // Cor do carro -> luz do fundo da app
@@ -418,7 +394,6 @@ function paintOf(c) {
   const t = String(c?.color || '').toLowerCase();
   const hit = t && PAINTS.find(([re]) => re.test(t));
   if (hit) return { lamp: hit[1], glow: hit[2] };
-  if (modelOf(c) === 'vitara') return { lamp: '#FF5A4A', glow: '#B3202F' };
   return { lamp: '#FFDDB8', glow: '#3A4457' };
 }
 function applyPaint(c) {
@@ -427,29 +402,6 @@ function applyPaint(c) {
   document.body.style.setProperty('--glow', p.glow);
 }
 
-// Escolher o que aparece no carro: uma foto ou um modelo 3D
-const modelRows = (current) => `<div class="group">${Object.entries(MODELS).map(([k, m]) => `
-  <button type="button" class="row person" data-model="${k}"><img src="${m.thumb}" alt="" class="car-thumb"><span>${m.name}</span>${current === k ? icon('check', 'accent-ico') : ''}</button>`).join('')}</div>`;
-function carPicSheet(c) {
-  const m = modelOf(c);
-  openSheet({
-    title: 'Imagem do carro',
-    body: `<div class="group"><button type="button" class="row person" data-gallery>${plainTile('camera')}<span>Foto da galeria</span>${!m && safePhoto(c.photo) ? icon('check', 'accent-ico') : ''}</button></div>
-      <h4 class="section">Modelo 3D</h4>${modelRows(m)}`,
-    onMount: (form) => form.addEventListener('click', async (e) => {
-      const pick = e.target.closest('[data-model]');
-      if (pick) {
-        c.model3d = pick.dataset.model;
-        c.updatedAt = Date.now();
-        closeSheet();
-        commit();
-        toast('Modelo 3D escolhido');
-      } else if (e.target.closest('[data-gallery]')) {
-        if (await changeCarPhoto(c)) closeSheet();
-      }
-    })
-  });
-}
 const split = (a, b) => `<div class="split"><div class="pane">${a}</div><div class="pane">${b}</div></div>`;
 
 function emptyState(ic, title, text, action, btn) {
@@ -565,16 +517,32 @@ function balanceSplit() {
 // lado de um valor muito maior. Com várias partes, cada valor aparece por cima
 // da barra, na cor da sua parte (ex.: manutenção a azul e combustível a vermelho).
 let barSeq = 0;
+// Mudança de ano: uma linha vertical entre os dois pontos, com os dois anos em
+// cima. years: o ano de cada coluna; step: a largura de cada uma.
+const YEAR_H = 20;
+const hasYears = (years) => years.some((y, i) => i && y && years[i - 1] && y !== years[i - 1]);
+function yearMarks(years, step, bottomY) {
+  let out = '', prev = -9;
+  years.forEach((y, i) => {
+    if (!i || !y || !years[i - 1] || y === years[i - 1]) return;
+    const x = i * step;
+    out += `<line x1="${x}" x2="${x}" y1="0" y2="${bottomY}" class="yl"/><text x="${x + 7}" y="12" class="yt">${y}</text>`;
+    if (i - prev > 1 && x > 40) out += `<text x="${x - 7}" y="12" class="yt old">${years[i - 1]}</text>`;
+    prev = i;
+  });
+  return out;
+}
 function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
   const multi = data.some((d) => d.parts.filter((p) => p.v > 0).length > 1);
-  const H = multi ? 186 : 160, bottom = 24, top = multi ? 48 : 22, MIN = 7;
+  const years = data.map((d) => d.year), yh = hasYears(years) ? YEAR_H : 0;
+  const H = (multi ? 186 : 160) + yh, bottom = 24, top = (multi ? 48 : 22) + yh, MIN = 7;
   const n = data.length || 1;
   const totals = data.map((d) => d.parts.reduce((a, p) => a + p.v, 0));
   const max = Math.max(...totals, avg || 0) * 1.08 || 1;
   const bw = W / n;
   const room = H - bottom - top;
   const h = (v) => (v / max) * room;
-  let out = '';
+  let out = yh ? yearMarks(years, bw, H - bottom) : '';
   data.forEach((d, i) => {
     const w = Math.min(bw * 0.68, 44);
     const x = i * bw + (bw - w) / 2;
@@ -592,7 +560,7 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
     const clip = `bar${++barSeq}`;
     let y = H - bottom;
     if (parts.length) {
-      out += `<clipPath id="${clip}"><rect x="${x}" y="${y - total}" width="${w}" height="${total}" rx="${Math.min(11, w / 2)}"/></clipPath><g clip-path="url(#${clip})">`;
+      out += `<clipPath id="${clip}"><rect x="${x}" y="${y - total}" width="${w}" height="${total}" rx="${Math.min(11, w / 2)}"/></clipPath><g class="grow" style="--i:${Math.max(0, n - 1 - i)}" clip-path="url(#${clip})">`;
       parts.forEach((p, k) => {
         y -= hs[k];
         out += `<rect x="${x}" y="${y}" width="${w}" height="${hs[k] + 0.5}" fill="${p.color}"/>`;
@@ -616,9 +584,10 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
 }
 
 // Linhas (evolução do preço). points: [{label, key, v}] por ordem de data
-const LINE_COLORS = ['var(--fuel)', '#FFD08A', '#F2A0DC', '#52D9D0', '#BDA4FF', '#FF9F5A', '#B9C0CC'];
+const LINE_COLORS = ['var(--fuel)', '#F7BE55', '#2ED3C4', '#FF9340', '#C6E84A', '#FF6B5E', '#B9C0CC'];
 function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
-  const H = 170, bottom = 22, top = 22;
+  const years = points.map((p) => p.year), yh = hasYears(years) ? YEAR_H : 0;
+  const H = 170 + yh, bottom = 22, top = 24 + yh;
   const n = points.length || 1;
   const step = W / n;
   const vals = points.map((p) => p.v);
@@ -628,7 +597,7 @@ function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
   lo -= padV; hi += padV;
   const x = (i) => i * step + step / 2;
   const y = (v) => top + (1 - (v - lo) / (hi - lo)) * (H - top - bottom);
-  let out = '';
+  let out = yh ? yearMarks(years, step, H - bottom) : '';
   keys.forEach((k, ki) => {
     const color = colorOf ? colorOf(k) : LINE_COLORS[ki % LINE_COLORS.length];
     const idx = points.map((p, i) => (p.key === k ? i : -1)).filter((i) => i >= 0);
@@ -725,7 +694,8 @@ function kmByMonth(c) {
 }
 
 function kmSvg(data, W) {
-  const H = 180, top = 26, bottom = 22;
+  const years = data.map((d) => d.key.slice(0, 4)), yh = hasYears(years) ? YEAR_H : 0;
+  const H = 180 + yh, top = 28 + yh, bottom = 22;
   const n = data.length || 1;
   const step = W / n;
   const hi = Math.max(...data.map((d) => d.km), 1) * 1.12;
@@ -746,17 +716,17 @@ function kmSvg(data, W) {
   // o mês atual ainda não acabou: o último troço fica tracejado
   const lastPartial = data.length > 1 && data[data.length - 1].partial;
   const tail = lastPartial ? `M${P[P.length - 2][0]},${P[P.length - 2][1]} L${P[P.length - 1][0]},${P[P.length - 1][1]}` : '';
-  let out = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="var(--km)" stop-opacity="0.28"/><stop offset="1" stop-color="var(--km)" stop-opacity="0"/></linearGradient></defs>
+  let out = `${yh ? yearMarks(years, step, H - bottom) : ''}<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--lamp)" stop-opacity="0.28"/><stop offset="1" stop-color="var(--lamp)" stop-opacity="0"/></linearGradient></defs>
     <path d="${area}" fill="url(#${gid})"/>
-    <path d="${lastPartial ? path.slice(0, path.lastIndexOf(' C')) : path}" fill="none" stroke="var(--km)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    ${tail ? `<path d="${tail}" fill="none" stroke="var(--km)" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round" opacity="0.7"/>` : ''}`;
+    <path d="${lastPartial ? path.slice(0, path.lastIndexOf(' C')) : path}" fill="none" stroke="var(--lamp)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${tail ? `<path d="${tail}" fill="none" stroke="var(--lamp)" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round" opacity="0.7"/>` : ''}`;
   data.forEach((d, i) => {
     const top1 = i === best;
-    out += `<circle cx="${x(i)}" cy="${y(d.km)}" r="${top1 ? 5.5 : 3.5}" fill="${top1 ? 'var(--km)' : 'var(--bg)'}" stroke="var(--km)" stroke-width="2"/>`;
+    out += `<circle cx="${x(i)}" cy="${y(d.km)}" r="${top1 ? 5.5 : 3.5}" fill="${top1 ? 'var(--lamp)' : 'var(--bg)'}" stroke="var(--lamp)" stroke-width="2"/>`;
     out += `<text x="${x(i)}" y="${y(d.km) - 10}" class="cv${top1 ? ' best' : ''}">${d.km >= 1000 ? U.num(d.km / 1000, 1) + 'k' : U.num(d.km, 0)}</text>`;
     const now = lastPartial && i === data.length - 1;
-    out += `<text x="${x(i)}" y="${H - 6}" class="cl">${now ? 'até agora' : U.monthShort(d.key) + (d.key.endsWith('-01') || i === 0 ? ' ' + d.key.slice(2, 4) : '')}</text>`;
+    out += `<text x="${x(i)}" y="${H - 6}" class="cl">${now ? 'até agora' : U.monthShort(d.key) + (i === 0 && !yh ? ' ' + d.key.slice(2, 4) : '')}</text>`;
   });
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart">${out}</svg>`;
 }
@@ -771,7 +741,7 @@ function kmCard(c) {
   const avg = ref.reduce((a, d) => a + d.km, 0) / ref.length;
   const y = String(new Date().getFullYear());
   const thisYear = data.filter((d) => d.key.startsWith(y)).reduce((a, d) => a + d.km, 0);
-  return `<div class="card chart-card km-card"><h4>Quilómetros por mês<span class="legend">km</span></h4>
+  return `<div class="card chart-card km-card" style="--tint:var(--lamp)"><h4>Quilómetros por mês<span class="legend">km</span></h4>
     ${chartSlot((W) => kmSvg(data, W), data.length)}
     <div class="km-sum">
       <div><small>Mês com mais km</small><b class="cap">${U.monthLabel(best.key)}</b><em>${U.km(best.km)}</em></div>
@@ -789,7 +759,7 @@ function backupBanner() {
   const old = !last || (Date.now() - new Date(last).getTime()) / 86400000 > 30;
   if (!hasData || !old) return '';
   return `<button class="card banner" data-action="goto" data-tab="profile">
-    ${plainTile('share')}
+    ${menuTile('share')}
     <span><b>Protege os teus dados</b><small>Cria conta ou exporta uma cópia de segurança.</small></span>
     ${icon('chevronRight', 'sm muted')}
   </button>`;
@@ -808,7 +778,7 @@ function installBanner() {
   if (U.isStandalone()) return '';
   if (!U.isIOS() && !U.isAndroid() && !installPrompt) return '';
   return `<button class="card banner" data-action="install">
-    ${plainTile('phone')}
+    ${menuTile('phone')}
     <span><b>Instala a Vitas</b><small>Adiciona ao ecrã principal para a usares como uma app.</small></span>
     ${icon('chevronRight', 'sm muted')}
   </button>`;
@@ -862,16 +832,12 @@ function viewFirstCar() {
 // ------------------------------------------------------------------
 // Separador: Carro
 // ------------------------------------------------------------------
-// Imagem do carro: modelo 3D, a foto da pessoa, ou um convite para escolher uma
+// Imagem do carro: a foto da pessoa, ou um convite para escolher uma
 function carStage(c) {
-  const m = modelOf(c);
-  const cam = `<button class="cam" data-action="car-pic" data-id="${c.id}" aria-label="Mudar imagem do carro">${icon('camera')}</button>`;
-  if (m) return `<div class="stage is-3d">
-      <div class="stage-3d" data-model3d data-id="${c.id}" role="img" aria-label="Carro em 3D: arrasta para os lados para o rodar"><img src="${MODELS[m].thumb}" alt=""></div>${cam}
-    </div>`;
   const p = safePhoto(c.photo);
-  if (p) return `<div class="stage is-photo"><button class="stage-photo" data-action="car-pic" data-id="${c.id}" aria-label="Mudar imagem do carro"><img src="${p}" alt=""></button>${cam}</div>`;
-  return `<button class="stage is-empty card" data-action="car-pic" data-id="${c.id}">${icon('car')}<b>Põe o teu carro aqui</b><small>Uma foto ou um modelo 3D</small></button>`;
+  if (p) return `<div class="stage is-photo"><button class="stage-photo" data-action="car-photo" data-id="${c.id}" aria-label="Mudar foto do carro"><img src="${p}" alt=""></button>
+      <button class="cam" data-action="car-photo" data-id="${c.id}" aria-label="Mudar foto do carro">${icon('camera')}</button></div>`;
+  return `<button class="stage is-empty card" data-action="car-photo" data-id="${c.id}">${icon('car')}<b>Põe o teu carro aqui</b><small>Toca para escolher uma foto</small></button>`;
 }
 
 // ---------- Mostrador do consumo ----------
@@ -894,7 +860,7 @@ function gaugeSvg(c, st, elec, { r, w, from, to, knob, ends = false }) {
   const body = rated
     ? arc(from, ang(sc.good) - gap, 'var(--good)') + arc(ang(sc.good) + gap, ang(sc.warn) - gap, 'var(--warn)') + arc(ang(sc.warn) + gap, to, 'var(--bad)')
     : arc(from, to, 'rgba(255,255,255,.2)');
-  const dot = known ? `<circle cx="${pt(ang(st.avg)).split(' ')[0]}" cy="${pt(ang(st.avg)).split(' ')[1]}" r="${knob}" fill="#fff" stroke="var(--ink)" stroke-width="${Math.max(3, knob / 3)}"/>` : '';
+  const dot = known ? `<g class="needle" style="--turn:${(from - ang(st.avg)).toFixed(1)}deg;transform-origin:${cx}px ${cy}px"><circle cx="${pt(ang(st.avg)).split(' ')[0]}" cy="${pt(ang(st.avg)).split(' ')[1]}" r="${knob}" fill="#fff" stroke="var(--ink)" stroke-width="${Math.max(3, knob / 3)}"/></g>` : '';
   const low = cy + r * Math.sin((from * Math.PI) / 180);
   const H = low + pad + (ends ? 18 : 0);
   const lab = (a, t) => `<text x="${pt(a).split(' ')[0]}" y="${(low + w / 2 + 20).toFixed(1)}" class="gl">${t}</text>`;
@@ -917,7 +883,7 @@ function consTile(c, stF, stE) {
     const sc = consScale(c, elec), e = expectedCons(c, elec);
     [txt, cls] = st.avg <= e * 0.9 ? ['Bom consumo', 'good'] : st.avg <= sc.good ? ['Consumo normal', 'good'] : st.avg <= sc.warn ? ['Um pouco alto', 'warn'] : ['Consumo alto', 'bad'];
   }
-  return `<button class="card stat tap cons-tile" ${go} aria-label="Consumo médio: ${st.avg == null ? 'ainda sem valor' : `${U.num(st.avg, 1)} ${elec ? 'kWh' : 'L'} aos 100, ${txt.toLowerCase()}`}">
+  return `<button class="card stat tap cons-tile" style="--tint:var(--${cls || 'fuel'})" ${go} aria-label="Consumo médio: ${st.avg == null ? 'ainda sem valor' : `${U.num(st.avg, 1)} ${elec ? 'kWh' : 'L'} aos 100, ${txt.toLowerCase()}`}">
       <span class="dial">${gaugeSvg(c, st, elec, { r: 48, w: 8, from: 150, to: 390, knob: 8 })}<span><b>${st.avg == null ? '—' : (st.estimated ? '<i>≈</i>' : '') + U.num(st.avg, 1)}</b><small>${elec ? 'kWh' : 'L'}/100 km</small></span></span>
       <em class="${cls}">${txt}</em></button>`;
 }
@@ -957,10 +923,10 @@ function viewCar(c) {
     const t = REM_TYPES[type];
     const r = activeReminders().filter((x) => x.carId === c.id && x.type === type).sort((a, b) => effDate(a).localeCompare(effDate(b)))[0];
     if (!r)
-      return `<button class="item" data-action="add-rem" data-type="${type}">${plainTile(t.icon)}
+      return `<button class="item" data-action="add-rem" data-type="${type}">${tile(t.icon, t.color)}
         <span class="item-main"><b>${t.label}</b><small>Sem data definida</small></span><em class="pill">Definir</em></button>`;
     const st = remStatus(r);
-    return `<button class="item" data-action="edit-rem" data-id="${r.id}">${plainTile(t.icon)}
+    return `<button class="item" data-action="edit-rem" data-id="${r.id}">${tile(t.icon, t.color)}
       <span class="item-main"><b>${U.esc(remTitle(r))}</b><small>${st.sub}</small></span>
       <em class="pill ${st.cls}">${st.pill}</em></button>`;
   }).join('');
@@ -1020,7 +986,7 @@ function viewCar(c) {
       <div class="car-left">
         <div class="car-id"><span>${U.esc([c.version, c.year].filter(Boolean).join(', '))}</span>${plate(c.plate, c.firstReg)}</div>
         ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
-        ${!modelOf(c) && safePhoto(c.photo) && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
+        ${safePhoto(c.photo) && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
         ${carStage(c)}
         ${heroFacts(c)}
       </div>
@@ -1028,8 +994,8 @@ function viewCar(c) {
         <div class="grid tiles">
           ${consTile(c, stF, stE)}
           ${nextRemTile(c)}
-          <button class="card stat tap" data-action="odo" data-id="${c.id}"><small>Quilómetros<i class="km">${icon('gauge')}</i></small><b>${kmNow ? U.km(kmNow) : '—'}</b><em class="km">Atualizar</em></button>
-          <div class="card stat"><small>Gastos</small><b>${U.eur(fuelT + maintT)}</b><em>${perKm == null ? 'Sem custo por km ainda' : `${U.num(perKm, 2)} € por km`}</em>${splitBar(costParts(c))}</div>
+          <button class="card stat tap" style="--tint:var(--lamp)" data-action="odo" data-id="${c.id}"><small>Quilómetros<i class="km">${icon('gauge')}</i></small><b>${kmNow ? U.km(kmNow) : '—'}</b><em class="km">Atualizar</em></button>
+          <div class="card stat" style="--tint:var(--fuel)"><small>Gastos<i style="--c:var(--fuel)">${icon('euro')}</i></small><b>${U.eur(fuelT + maintT)}</b><em>${perKm == null ? 'Sem custo por km ainda' : `${U.num(perKm, 2)} € por km`}</em>${splitBar(costParts(c))}</div>
         </div>
         ${monthlyCard(c, ['fuel', 'elec', 'maint', 'exp'], 'Quanto o carro custa por mês')}
       </div>
@@ -1038,7 +1004,7 @@ function viewCar(c) {
     <h4 class="section">Prazos</h4>
     <div class="card list">${deadlines}</div>
     ${shareRow(c)}
-    <div class="card list"><button class="item" data-action="report" data-id="${c.id}">${plainTile('print')}
+    <div class="card list"><button class="item" data-action="report" data-id="${c.id}">${menuTile('print')}
       <span class="item-main"><b>Relatório para venda</b><small class="wrap">PDF com o histórico do carro, para mostrar a quem o compra.</small></span>${icon('chevronRight', 'sm muted')}</button></div>`;
 
   const b = `<h4 class="section first">Detalhes</h4>
@@ -1069,7 +1035,7 @@ function stationsCard(list) {
   const allL = sum(rows, 'liters'), allT = sum(rows, 'total');
   const avg = allT / allL;
   rows.sort((a, b) => b.n - a.n || b.total - a.total);
-  return `<div class="card stations"><h4>Postos <span>preço médio</span></h4>
+  return `<div class="card stations" style="--tint:var(--other)"><h4>Postos <span>preço médio</span></h4>
     ${rows.slice(0, 6).map((x) => {
       const p = x.total / x.liters;
       const d = p - avg;
@@ -1099,7 +1065,7 @@ function forecastCard(c) {
   const leftM = dim - now.getDate();
   const spentY = sum(items.filter((x) => x.d.startsWith(String(y))), 'v');
   const leftY = (new Date(y, 11, 31) - now) / 86400000;
-  return `<div class="card forecast"><h4>Previsão <span>ao ritmo dos últimos meses</span></h4>
+  return `<div class="card forecast" style="--tint:#F7BE55"><h4>Previsão <span>ao ritmo dos últimos meses</span></h4>
     <div class="fc"><div><small>Combustível este mês</small><b>≈ ${U.eur(spentM + perDay * leftM)}</b></div>
     <div><small>Por mês</small><b>≈ ${U.eur(perDay * 30.4)}</b></div>
     <div><small>Carro em ${y}</small><b>≈ ${U.eur(spentY + perDay * leftY)}</b></div></div>
@@ -1130,11 +1096,12 @@ function monthlyCard(c, kinds, title) {
     months.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`);
   const sumMonth = (arr, key, field) => sum(arr.filter((x) => x.date.startsWith(key)), field);
   const monthly = months.map((k) => ({
-    label: U.monthShort(k) + (k.endsWith('-01') ? ` ${k.slice(2, 4)}` : ''),
+    label: U.monthShort(k),
+    year: k.slice(0, 4),
     parts: used.map((x) => ({ v: sumMonth(x.arr, k, x.f), color: x.color }))
   }));
   const legend = used.length > 1 ? used.map((x) => `<i style="background:${x.color}"></i>${x.label}`).join(' ') : '';
-  return `<div class="card chart-card"><h4>${title}
+  return `<div class="card chart-card" style="--tint:var(--${kinds.includes('fuel') || kinds.includes('elec') ? (usesFuel(c) ? 'fuel' : 'elec') : 'maint'})"><h4>${title}
     <span class="legend">${legend}</span></h4>
     ${chartSlot((W) => barsSvg(monthly, W, { fmt: (v) => U.num(v, 0) }), monthly.length)}
   </div>`;
@@ -1196,6 +1163,7 @@ function viewFuel(c) {
   const color = elec ? 'var(--elec)' : 'var(--fuel)';
   const series = st.series.map((p) => ({
     label: `${U.fromISO(p.date).getDate()}/${U.fromISO(p.date).getMonth() + 1}`,
+    year: p.date.slice(0, 4),
     parts: [{ v: p.v, color: st.avg && !st.estimated ? vsAvg(p.v, st.avg) : color }]
   }));
 
@@ -1225,18 +1193,18 @@ function viewFuel(c) {
     ${st.estimated ? '' : consRating(c, st.avg, elec)}
     ${hint}
     <div class="cons-side">
-      <span><b>${U.num(st.last, 1)}</b>último</span>
-      <span><b>${U.num(st.avgCost, 2)} €</b>aos 100 km</span>
-      ${autonomy ? `<span><b>≈ ${U.num(autonomy, 0)} km</b>autonomia</span>` : ''}
+      <span style="--c:${st.last && st.avg && !st.estimated ? vsAvg(st.last, st.avg) : color}">${icon('drop')}<b>${U.num(st.last, 1)}</b>último</span>
+      <span style="--c:#F7BE55">${icon('euro')}<b>${U.num(st.avgCost, 2)}</b>aos 100 km</span>
+      ${autonomy ? `<span style="--c:var(--other)">${icon('road')}<b>≈ ${U.num(autonomy, 0)} km</b>autonomia</span>` : ''}
     </div>
   </div>
   <div class="grid">
-    <div class="card stat"><small>Este mês</small><b>${U.eur(monthSpent)}</b></div>
-    <div class="card stat"><small>Total gasto</small><b>${U.eur(st.totalSpent)}</b></div>
-    <div class="card stat"><small>Preço médio</small><b>${U.num(st.avgPrice, elec ? 3 : 3)} €/${unit}</b></div>
-    <div class="card stat"><small>${elec ? 'Energia carregada' : 'Km registados'}</small><b>${elec ? U.num(st.totalLiters, 0) + ' kWh' : U.km(st.distance)}</b></div>
+    <div class="card stat" style="--tint:#F7BE55"><small>Este mês<i style="--c:#F7BE55">${icon('calendar')}</i></small><b>${U.eur(monthSpent)}</b></div>
+    <div class="card stat" style="--tint:var(--good)"><small>Total gasto<i style="--c:var(--good)">${icon('euro')}</i></small><b>${U.eur(st.totalSpent)}</b></div>
+    <div class="card stat" style="--tint:${color}"><small>Preço médio<i style="--c:${color}">${icon(elec ? 'bolt' : 'fuel')}</i></small><b>${U.num(st.avgPrice, elec ? 3 : 3)} €/${unit}</b></div>
+    <div class="card stat" style="--tint:var(--other)"><small>${elec ? 'Energia carregada' : 'Km registados'}<i style="--c:var(--other)">${icon(elec ? 'battery' : 'road')}</i></small><b>${elec ? U.num(st.totalLiters, 0) + ' kWh' : U.km(st.distance)}</b></div>
   </div>
-  ${series.length >= 2 ? `<div class="card chart-card"><h4>Consumo por ${elec ? 'carregamento' : 'atesto'} <span>${unit}/100 km</span></h4>
+  ${series.length >= 2 ? `<div class="card chart-card" style="--tint:var(--good)"><h4>Consumo por ${elec ? 'carregamento' : 'atesto'} <span>${unit}/100 km</span></h4>
     ${chartSlot((W) => barsSvg(series, W, { avg: st.estimated ? null : st.avg }), series.length)}</div>` : ''}
   ${priceCard(list, elec)}
   ${forecastCard(c)}
@@ -1260,6 +1228,7 @@ function priceCard(list, elec) {
   const shown = sel === 'all' ? pts : pts.filter((f) => keyOf(f) === sel);
   const points = shown.map((f) => ({
     label: `${U.fromISO(f.date).getDate()}/${U.fromISO(f.date).getMonth() + 1}`,
+    year: f.date.slice(0, 4),
     key: keyOf(f),
     v: +f.pricePerL
   }));
@@ -1280,7 +1249,7 @@ function priceCard(list, elec) {
     }).join('');
   }
   const unit = `<span>€/${elec ? 'kWh' : 'L'}</span>`;
-  return `<div class="card chart-card"><h4>Preço ${elec ? 'da eletricidade' : 'do combustível'} ${unit}</h4>
+  return `<div class="card chart-card" style="--tint:var(--${elec ? 'elec' : 'fuel'})"><h4>Preço ${elec ? 'da eletricidade' : 'do combustível'} ${unit}</h4>
     ${chips}
     ${points.length ? chartSlot((W) => linesSvg(points, sel === 'all' ? keys : [sel], W, { colorOf }), points.length, 54) : ''}
     ${note}</div>`;
@@ -1371,13 +1340,13 @@ function viewMaint(c) {
   const parts = costParts(c);
   const next = activeReminders().filter((x) => x.carId === c.id && ['revisao', 'oleo', 'correia', 'pneus'].includes(x.type)).sort((x, y2) => effDate(x).localeCompare(effDate(y2)))[0];
   const nSt = next && remStatus(next);
-  const a = `<div class="card total">
+  const a = `<div class="card total" style="--tint:var(--maint)">
     <h4>Custo total do carro<b>${U.eur(total + expT + fuelTotal)}</b></h4>
     ${splitBar(parts)}
     <div class="total-leg">${parts.map((x) => `<span><i style="background:${x.color}"></i>${x.label}<b>${U.eur(x.v)}</b></span>`).join('')}</div>
   </div>
   <div class="grid two">
-    <div class="card stat"><small>Em ${year}</small><b>${U.eur(thisYear)}</b><em>sem ${isEV(c) ? 'eletricidade' : 'combustível'}</em></div>
+    <div class="card stat" style="--tint:#F7BE55"><small>Em ${year}<i style="--c:#F7BE55">${icon('calendar')}</i></small><b>${U.eur(thisYear)}</b><em>sem ${isEV(c) ? 'eletricidade' : 'combustível'}</em></div>
     ${next ? `<button class="card stat tap solid ${nSt.cls}" data-action="edit-rem" data-id="${next.id}"><small>${U.esc(remTitle(next))}<i>${icon((REM_TYPES[next.type] || REM_TYPES.outro).icon)}</i></small><b>${nSt.pill.replace(/^Falta(m)? /, '')}</b><em>${nSt.sub}</em></button>`
       : `<button class="card stat tap" data-action="add-rem" data-type="revisao"><small>Próxima revisão<i>${icon('oilcan')}</i></small><b>—</b><em>Definir</em></button>`}
   </div>
@@ -1438,7 +1407,7 @@ function viewRem() {
       ? `<div class="card note">${icon('info', 'muted')}<p>Para receber notificações no iPhone, instala primeiro a Vitas no ecrã principal. Entretanto, usa o botão <b>Calendário</b>: o telemóvel avisa-te 7 dias antes e na véspera.</p></div>`
       : '';
   } else if (Notification.permission === 'default') {
-    notif = `<button class="card banner" data-action="notif">${plainTile('bell')}
+    notif = `<button class="card banner" data-action="notif">${menuTile('bell')}
       <span><b>Ativar notificações</b><small>Avisos quando abrires a app e um prazo estiver perto.</small></span>${icon('chevronRight', 'sm muted')}</button>`;
   }
 
@@ -1472,15 +1441,15 @@ function accountSection() {
   if (!sync.configured()) return '';
   if (!loggedIn())
     return `<h4 class="section first">Conta</h4>
-    <div class="card list"><button class="item" data-action="login">${plainTile('cloud')}
+    <div class="card list"><button class="item" data-action="login">${menuTile('cloud')}
       <span class="item-main"><b>Entrar ou criar conta</b><small class="wrap">Guarda os dados na cloud e recupera-os noutro telemóvel ou depois de reinstalar a app.</small></span>
       ${icon('chevronRight', 'sm muted')}</button></div>`;
   const st = sync.state;
   return `<h4 class="section first">Conta</h4>
   <div class="card list">
-    <button class="item" data-action="sync-now">${plainTile('cloud')}<span class="item-main"><b>Sincronizar agora</b></span></button>
-    <button class="item" data-action="change-pass">${plainTile('key')}<span class="item-main"><b>Mudar password</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="mfa">${plainTile('shield')}<span class="item-main"><b>Verificação em dois passos</b><small class="wrap">Pede um código da app de autenticação quando entras.</small></span>
+    <button class="item" data-action="sync-now">${menuTile('cloud')}<span class="item-main"><b>Sincronizar agora</b></span></button>
+    <button class="item" data-action="change-pass">${menuTile('key')}<span class="item-main"><b>Mudar password</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="mfa">${menuTile('shield')}<span class="item-main"><b>Verificação em dois passos</b><small class="wrap">Pede um código da app de autenticação quando entras.</small></span>
       ${ui.mfa == null ? icon('chevronRight', 'sm muted') : `<em class="pill ${ui.mfa ? '' : 'gray'}">${ui.mfa ? 'Ligada' : 'Desligada'}</em>`}</button>
   </div>`;
 }
@@ -1501,45 +1470,45 @@ function viewProfile() {
   const me = loggedIn() ? sync.state.user.email : '';
   const top = loggedIn() ? `<div class="me"><span class="avatar">${U.esc(me[0]).toUpperCase()}</span><span class="item-main"><b>${U.esc(me)}</b><small class="${sync.state.status === 'error' ? 'red' : ''}">${syncLabel()}</small></span></div>
   <div class="grid two">
-    <button class="card stat tap link-tile" data-action="friends"><i class="km">${icon('users')}</i><b>Amigos</b><em>${ui.pendingFriends ? `${ui.pendingFriends} ${ui.pendingFriends === 1 ? 'pedido' : 'pedidos'} por aceitar` : 'Ver e comparar carros'}</em></button>
-    ${recapYear() ? `<button class="card stat tap link-tile solid violet" data-action="recap"><i>${icon('calendar')}</i><b>Recap ${recapYear()}</b><em>O teu ano na Vitas</em></button>`
-      : `<button class="card stat tap link-tile" data-action="report" data-id="${car().id}"><i class="km">${icon('print')}</i><b>Relatório</b><em>PDF para venda</em></button>`}
+    <button class="card stat tap link-tile" style="--tint:var(--good)" data-action="friends"><i style="--c:var(--good)">${icon('users')}</i><b>Amigos</b><em>${ui.pendingFriends ? `${ui.pendingFriends} ${ui.pendingFriends === 1 ? 'pedido' : 'pedidos'} por aceitar` : 'Ver e comparar carros'}</em></button>
+    ${recapYear() ? `<button class="card stat tap link-tile solid car" data-action="recap"><i>${icon('calendar')}</i><b>Recap ${recapYear()}</b><em>O teu ano na Vitas</em></button>`
+      : `<button class="card stat tap link-tile" data-action="report" data-id="${car().id}"><i style="--c:var(--maint)">${icon('print')}</i><b>Relatório</b><em>PDF para venda</em></button>`}
   </div>` : '';
   const a = `${installBanner()}${top}
   ${accountSection()}
   <h4 class="section">Os teus carros</h4>
   <div class="card list">${cars}
-    <button class="item" data-action="add-car">${plainTile('plus')}<span class="item-main"><b class="accent">Adicionar carro</b></span></button>
+    <button class="item" data-action="add-car">${menuTile('plus')}<span class="item-main"><b class="accent">Adicionar carro</b></span></button>
   </div>`;
 
   const b = `<h4 class="section first">Cópia de segurança</h4>
   <div class="card list">
-    <div class="item static">${plainTile('info')}
+    <div class="item static">${menuTile('info')}
       <span class="item-main"><small class="wrap">${loggedIn()
         ? 'Os teus dados estão guardados na tua conta. Também podes exportar um ficheiro para guardar onde quiseres.'
         : 'Sem conta, os dados ficam só neste aparelho e perdem-se se apagares a app. Exporta uma cópia ou cria uma conta.'}</small>
       <small><b>Última cópia:</b> ${last ? U.dateLong(U.toISO(new Date(last))) : 'nunca'}</small></span>
     </div>
-    <button class="item" data-action="export">${plainTile('share')}<span class="item-main"><b>Exportar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="import">${plainTile('download')}<span class="item-main"><b>Restaurar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="export-csv">${plainTile('table')}<span class="item-main"><b>Exportar para Excel</b><small>Todos os registos numa tabela (CSV)</small></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="export">${menuTile('share')}<span class="item-main"><b>Exportar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="import">${menuTile('download')}<span class="item-main"><b>Restaurar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="export-csv">${menuTile('table')}<span class="item-main"><b>Exportar para Excel</b><small>Todos os registos numa tabela (CSV)</small></span>${icon('chevronRight', 'sm muted')}</button>
   </div>
 
   <h4 class="section">Mais</h4>
   <div class="card list">
-    ${recapYear() ? `<button class="item" data-action="recap">${plainTile('calendar')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
-    <button class="item" data-action="install-help">${plainTile('phone')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
-    ${canVibrate ? `<button class="item" data-action="haptics">${plainTile('phone')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
-    <a class="item" href="privacidade.html" target="_blank" rel="noopener">${plainTile('shield')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
+    ${recapYear() ? `<button class="item" data-action="recap">${menuTile('calendar')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
+    <button class="item" data-action="install-help">${menuTile('phone')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
+    ${canVibrate ? `<button class="item" data-action="haptics">${menuTile('phone')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
+    <a class="item" href="privacidade.html" target="_blank" rel="noopener">${menuTile('shield')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
   </div>
 
   <h4 class="section">${loggedIn() ? 'Sessão' : 'Dados'}</h4>
   <div class="card list">
-    ${loggedIn() ? `<button class="item" data-action="logout">${plainTile('logout')}<span class="item-main"><b>Terminar sessão</b></span></button>
-    <button class="item" data-action="delete-account">${plainTile('trash', 'danger')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
-    <button class="item" data-action="wipe">${plainTile('trash', 'danger')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
+    ${loggedIn() ? `<button class="item" data-action="logout">${menuTile('logout')}<span class="item-main"><b>Terminar sessão</b></span></button>
+    <button class="item" data-action="delete-account">${menuTile('trash')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
+    <button class="item" data-action="wipe">${menuTile('trash')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 4.0<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 4.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
   return split(a, b);
 }
 
@@ -1630,6 +1599,7 @@ function render() {
   fbtn.innerHTML = `${icon('users')}${ui.pendingFriends ? `<i class="badge">${ui.pendingFriends}</i>` : ''}`;
 
   document.body.dataset.tab = ui.tab;
+  if (!ui.entered) { ui.entered = true; enterMotion(); }
   if (ui.tab === 'car') main.innerHTML = viewCar(c);
   else if (ui.tab === 'fuel') main.innerHTML = viewFuel(c);
   else if (ui.tab === 'maint') main.innerHTML = viewMaint(c);
@@ -1638,7 +1608,6 @@ function render() {
   renderTabbar();
   hydrateCharts();
   balanceSplit();
-  mount3d();
 }
 
 // ------------------------------------------------------------------
@@ -1867,7 +1836,6 @@ async function changeCarPhoto(c) {
   if (!data) return;
   c.photo = data.photo;
   c.photoThumb = data.thumb;
-  c.model3d = null;
   c.updatedAt = Date.now();
   commit();
   toast('Foto atualizada');
@@ -1896,18 +1864,13 @@ function carForm(existing) {
   const isNew = !existing;
   let photo = c.photo || null;
   let thumb = c.photoThumb || null;
-  let model3d = modelOf(c);
-  let picTab = model3d ? '3d' : 'photo';
-  const photoBlock = () => `<div class="pic-box">
-    <div class="seg"><button type="button" data-pic="photo" class="${picTab === 'photo' ? 'on' : ''}">Foto</button><button type="button" data-pic="3d" class="${picTab === '3d' ? 'on' : ''}">Modelo 3D</button></div>
-    ${picTab === '3d' ? modelRows(model3d) : `<div class="photo-pick">
+  const photoBlock = () => `<div class="photo-pick">
       ${carImg({ photo }, 'photo-prev')}
       <div class="photo-btns">
         <button type="button" class="btn small" data-photo>${icon('camera')}${photo ? 'Mudar foto' : 'Escolher foto'}</button>
         ${photo ? '<button type="button" class="btn small ghost" data-photo-remove>Remover</button>' : ''}
       </div>
-    </div>`}
-  </div>`;
+    </div>`;
   openSheet({
     title: isNew ? 'Novo carro' : 'Editar carro',
     onMount: (form) => {
@@ -1931,16 +1894,8 @@ function carForm(existing) {
         if (e.target.checked && !loggedIn()) toast('Precisas de conta para partilhar com amigos');
       });
       form.addEventListener('click', async (e) => {
-        const box = form.querySelector('.pic-box');
+        const box = form.querySelector('.photo-pick');
         const redraw = () => { box.outerHTML = photoBlock(); };
-        const tab = e.target.closest('[data-pic]');
-        if (tab) {
-          picTab = tab.dataset.pic;
-          if (picTab === 'photo') model3d = null;
-          redraw();
-        }
-        const pick = e.target.closest('[data-model]');
-        if (pick) { model3d = pick.dataset.model; redraw(); }
         if (e.target.closest('[data-photo]')) {
           const data = await pickImage();
           if (data) { photo = data.photo; thumb = data.thumb; redraw(); }
@@ -2034,7 +1989,6 @@ function carForm(existing) {
       };
       data.photo = photo;
       data.photoThumb = thumb;
-      data.model3d = model3d;
       let target;
       if (isNew) {
         target = { id: uid(), createdAt: new Date().toISOString(), ...data };
@@ -2356,7 +2310,7 @@ function maintForm(existing) {
   const cats = Object.fromEntries(Object.entries(MAINT_CATS).map(([k, v]) => [k, v.label]));
   const invBlock = () => `<div class="group inv-group" data-inv>
       ${inv.length ? `<div class="inv">${inv.map((x) => `<div class="inv-th" data-path="${U.esc(x.path)}"><img alt=""><button type="button" class="inv-x" data-inv-del="${U.esc(x.path)}" aria-label="Apagar fatura">×</button></div>`).join('')}</div>` : ''}
-      <button type="button" class="row inv-row" data-inv-add>${plainTile('camera')}<span>${inv.length ? 'Adicionar outra fatura' : 'Adicionar foto da fatura'}</span>${icon('plus', 'sm accent-ico')}</button>
+      <button type="button" class="row inv-row" data-inv-add>${menuTile('camera')}<span>${inv.length ? 'Adicionar outra fatura' : 'Adicionar foto da fatura'}</span>${icon('plus', 'sm accent-ico')}</button>
     </div>`;
   const loadThumbs = (form) => form.querySelectorAll('.inv-th').forEach((el) => {
     invoiceUrl(el.dataset.path).then((u) => { const im = el.querySelector('img'); if (im) im.src = u; }).catch(() => el.classList.add('err'));
@@ -2669,7 +2623,7 @@ function quickAdd() {
       ${usesElec(car()) ? `<button type="button" class="row pick" data-q="elec"><span>${tile('bolt', 'var(--elec)')} Carregamento</span>${icon('chevronRight', 'sm muted')}</button>` : ''}
       <button type="button" class="row pick" data-q="maint"><span>${tile('wrench', 'var(--maint)')} Manutenção</span>${icon('chevronRight', 'sm muted')}</button>
       <button type="button" class="row pick" data-q="exp"><span>${tile('euro', EXP_COLOR)} Outra despesa</span>${icon('chevronRight', 'sm muted')}</button>
-      <button type="button" class="row pick" data-q="rem"><span>${plainTile('bell')} Lembrete</span>${icon('chevronRight', 'sm muted')}</button>
+      <button type="button" class="row pick" data-q="rem"><span>${menuTile('bell')} Lembrete</span>${icon('chevronRight', 'sm muted')}</button>
     </div>`,
     onMount: (form) => form.addEventListener('click', (e) => {
       const q = e.target.closest('[data-q]')?.dataset.q;
@@ -3128,10 +3082,10 @@ function shareRow(c) {
     : fam.role === 'member' ? 'És membro: o que registares aqui fica para todos.' : 'Partilhado com edição. Toca para gerir quem pode registar.';
   return `<h4 class="section">Amigos e família</h4>
     <div class="card list">
-    ${isMemberCar(c) ? '' : `<button class="item" data-action="share-car" data-id="${c.id}">${plainTile('user')}
+    ${isMemberCar(c) ? '' : `<button class="item" data-action="share-car" data-id="${c.id}">${menuTile('user')}
       <span class="item-main"><b>Partilhar com amigos</b><small class="wrap">${shareSummary(c)}</small></span>
       <em class="pill ${on ? '' : 'gray'}">${on ? 'Ligado' : 'Desligado'}</em></button>`}
-    <button class="item" data-action="family-car" data-id="${c.id}">${plainTile('users')}
+    <button class="item" data-action="family-car" data-id="${c.id}">${menuTile('users')}
       <span class="item-main"><b>Carro de família</b><small class="wrap">${famSub}</small></span>
       <em class="pill ${fam ? '' : 'gray'}">${fam ? (fam.role === 'member' ? 'Membro' : 'Ligado') : 'Desligado'}</em></button>
     </div>`;
@@ -3626,11 +3580,11 @@ const NEWS_VER = '3.0';
 const NEWS = [
   ['euro', EXP_COLOR, 'Outras despesas', 'Portagens, estacionamento, lavagens, seguro, IUC, multas… Entram no custo total e no custo por km. Toca em + na Manutenção.'],
   ['receipt', '#B9C0CC', 'Fotos das faturas', 'Em cada manutenção podes guardar fotos das faturas, na tua conta.'],
-  ['oilcan', '#FFD08A', 'Lembretes por quilómetros', 'Óleo, pneus, correia ou revisão “aos X km”. A app avisa quando faltarem 1000 km e avança sozinha quando registas a manutenção.'],
-  ['gauge', '#52D9D0', 'Autonomia, previsão e postos', 'Em Consumos: quantos km dá um depósito, quanto vais gastar este mês e qual o posto mais barato para ti.'],
-  ['users', '#FF9F5A', 'Carro de família', 'Partilha um carro com edição: tu e a família registam no mesmo carro. No separador Carro → Amigos e família.'],
-  ['print', '#4FE08A', 'Relatório para venda', 'Um PDF com o histórico do carro para mostrar a quem o compra.'],
-  ['table', '#6FB7FF', 'Exportar para Excel', 'Todos os registos numa tabela, em Perfil → Cópia de segurança.']
+  ['oilcan', '#F7BE55', 'Lembretes por quilómetros', 'Óleo, pneus, correia ou revisão “aos X km”. A app avisa quando faltarem 1000 km e avança sozinha quando registas a manutenção.'],
+  ['gauge', '#2ED3C4', 'Autonomia, previsão e postos', 'Em Consumos: quantos km dá um depósito, quanto vais gastar este mês e qual o posto mais barato para ti.'],
+  ['users', '#FF9340', 'Carro de família', 'Partilha um carro com edição: tu e a família registam no mesmo carro. No separador Carro → Amigos e família.'],
+  ['print', '#3DDC84', 'Relatório para venda', 'Um PDF com o histórico do carro para mostrar a quem o compra.'],
+  ['table', '#4DA8FF', 'Exportar para Excel', 'Todos os registos numa tabela, em Perfil → Cópia de segurança.']
 ];
 function newsBanner() {
   if (!S.cars.length || S.settings.newsSeen === NEWS_VER) return '';
@@ -3948,6 +3902,16 @@ function goto(tab) {
   main.classList.remove('fade', 'from-right', 'from-left');
   void main.offsetWidth;
   main.classList.add(to > from ? 'from-right' : to < from ? 'from-left' : 'fade');
+  enterMotion();
+}
+// Os gráficos e o ponteiro só se mexem ao entrar numa página, nunca quando ela
+// é redesenhada (guardar um registo, sincronizar…)
+let enterT;
+function enterMotion() {
+  const main = $('#main');
+  main.classList.add('enter');
+  clearTimeout(enterT);
+  enterT = setTimeout(() => main.classList.remove('enter', 'fade', 'from-right', 'from-left'), 1300);
 }
 
 let toastTimer;
@@ -3965,7 +3929,6 @@ const actions = {
   'edit-car': (el) => carForm(carById(el.dataset.id)),
   'car-photo': (el) => changeCarPhoto(carById(el.dataset.id)),
   friends: () => friendsSheet(),
-  'car-pic': (el) => carPicSheet(carById(el.dataset.id)),
   'select-car': (el) => { S.activeCarId = el.dataset.id; commit(); goto('car'); },
   'add-fuel': () => fuelForm(),
   'add-charge': () => chargeForm(),
@@ -4060,22 +4023,28 @@ document.addEventListener('input', (e) => e.target.closest('.row')?.classList.re
 // Arrastar a folha para baixo para fechar (só no telemóvel)
 (() => {
   const sheet = $('#sheet');
-  let y0 = null, dy = 0;
+  let y0 = null, dy = 0, lastY = 0, lastT = 0, speed = 0;
   sheet.addEventListener('touchstart', (e) => {
     if (window.innerWidth >= 700 || !e.target.closest('.sheet-head')) return;
-    y0 = e.touches[0].clientY;
+    y0 = lastY = e.touches[0].clientY;
+    lastT = e.timeStamp;
+    speed = 0;
     sheet.style.transition = 'none';
   }, { passive: true });
   sheet.addEventListener('touchmove', (e) => {
     if (y0 == null) return;
-    dy = Math.max(0, e.touches[0].clientY - y0);
+    const y = e.touches[0].clientY;
+    dy = Math.max(0, y - y0);
+    if (e.timeStamp > lastT) speed = speed * 0.4 + ((y - lastY) / (e.timeStamp - lastT)) * 0.6; // px por ms
+    lastY = y;
+    lastT = e.timeStamp;
     sheet.style.transform = `translateY(${dy}px)`;
   }, { passive: true });
   sheet.addEventListener('touchend', () => {
     if (y0 == null) return;
     sheet.style.transition = '';
     sheet.style.transform = '';
-    if (dy > 120) closeSheet();
+    if (dy > 120 || (dy > 24 && speed > 0.55)) closeSheet(); // longe, ou um gesto rápido
     y0 = null;
     dy = 0;
   });
