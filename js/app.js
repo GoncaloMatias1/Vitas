@@ -46,38 +46,38 @@ const CAR_ENERGY = [...CAR_FUELS, 'Híbrido plug-in', 'Elétrico'];
 const CHARGE_TYPES = { casa: 'Casa', ac: 'Posto público (AC)', dc: 'Carregamento rápido (DC)', trabalho: 'Trabalho', outro: 'Outro' };
 
 const MAINT_CATS = {
-  revisao: { label: 'Revisão', icon: 'engine', color: '#FF9340' },
-  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: '#F7BE55' },
-  pneus: { label: 'Pneus', icon: 'tyre', color: '#6FD8FF' },
-  travoes: { label: 'Travões', icon: 'brake', color: '#FF6B5E' },
-  bateria: { label: 'Bateria', icon: 'battery', color: '#3DDC84' },
-  reparacao: { label: 'Reparação', icon: 'wrench', color: '#B9C0CC' },
-  outro: { label: 'Outro', icon: 'dots', color: '#E3B98F' }
+  revisao: { label: 'Revisão', icon: 'engine', color: '#EE8F52' },
+  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: '#E2B25E' },
+  pneus: { label: 'Pneus', icon: 'tyre', color: '#74B6E6' },
+  travoes: { label: 'Travões', icon: 'brake', color: '#EF5552' },
+  bateria: { label: 'Bateria', icon: 'battery', color: '#35C08E' },
+  reparacao: { label: 'Reparação', icon: 'wrench', color: '#A9B2C0' },
+  outro: { label: 'Outro', icon: 'dots', color: '#B8ADA2' }
 };
 
 // Outras despesas do carro (para o custo real por km)
 const EXP_CATS = {
-  portagens: { label: 'Portagens', icon: 'road', color: '#2ED3C4' },
-  estacionamento: { label: 'Estacionamento', icon: 'parking', color: '#4DA8FF' },
-  lavagem: { label: 'Lavagem', icon: 'wash', color: '#6FD8FF' },
-  seguro: { label: 'Seguro', icon: 'shield', color: '#2ED3C4' },
-  iuc: { label: 'IUC', icon: 'doc', color: '#4DA8FF' },
-  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#3DDC84' },
-  multa: { label: 'Multa', icon: 'alert', color: '#FF6B5E' },
-  outro: { label: 'Outra despesa', icon: 'euro', color: '#E3B98F' }
+  portagens: { label: 'Portagens', icon: 'road', color: '#3DBACB' },
+  estacionamento: { label: 'Estacionamento', icon: 'parking', color: '#5B9BF8' },
+  lavagem: { label: 'Lavagem', icon: 'wash', color: '#74B6E6' },
+  seguro: { label: 'Seguro', icon: 'shield', color: '#3DBACB' },
+  iuc: { label: 'IUC', icon: 'doc', color: '#5B9BF8' },
+  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#35C08E' },
+  multa: { label: 'Multa', icon: 'alert', color: '#EF5552' },
+  outro: { label: 'Outra despesa', icon: 'euro', color: '#B8ADA2' }
 };
 const EXP_COLOR = 'var(--other)';
 
 const REM_TYPES = {
-  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#3DDC84' },
-  iuc: { label: 'IUC', icon: 'doc', color: '#4DA8FF' },
-  seguro: { label: 'Seguro', icon: 'shield', color: '#2ED3C4' },
-  revisao: { label: 'Revisão', icon: 'engine', color: '#FF9340' },
-  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: '#F7BE55' },
-  pneus: { label: 'Pneus', icon: 'tyre', color: '#6FD8FF' },
-  pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: '#2ED3C4' },
-  correia: { label: 'Correia de distribuição', icon: 'belt', color: '#B9C0CC' },
-  outro: { label: 'Outro', icon: 'bell', color: '#FF9DB8' }
+  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#35C08E' },
+  iuc: { label: 'IUC', icon: 'doc', color: '#5B9BF8' },
+  seguro: { label: 'Seguro', icon: 'shield', color: '#3DBACB' },
+  revisao: { label: 'Revisão', icon: 'engine', color: '#EE8F52' },
+  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: '#E2B25E' },
+  pneus: { label: 'Pneus', icon: 'tyre', color: '#74B6E6' },
+  pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: '#3DBACB' },
+  correia: { label: 'Correia de distribuição', icon: 'belt', color: '#A9B2C0' },
+  outro: { label: 'Outro', icon: 'bell', color: '#D98BA2' }
 };
 // Intervalos habituais: o que vier primeiro (km ou tempo)
 const KM_DEFAULTS = { oleo: 15000, revisao: 20000, pneus: 40000, correia: 60000 };
@@ -288,7 +288,7 @@ function commit() {
 // ------------------------------------------------------------------
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
 // Ícones de menus: cada um tem sempre a mesma cor em toda a app
-const ICON_COLOR = { cloud: '#4DA8FF', key: '#FF9340', shield: '#3DDC84', user: '#4DA8FF', users: '#3DDC84', info: '#9FC3E8', share: '#3DDC84', download: '#4DA8FF', table: '#2ED3C4', calendar: '#F7BE55', phone: '#6FD8FF', print: '#FF9340', logout: '#9FC3E8', trash: '#FF6B5E', bell: '#F7BE55', camera: '#6FD8FF' };
+const ICON_COLOR = { cloud: '#5B9BF8', key: '#EE8F52', shield: '#35C08E', user: '#5B9BF8', users: '#35C08E', info: '#9FB3CC', share: '#35C08E', download: '#5B9BF8', table: '#3DBACB', calendar: '#E2B25E', phone: '#74B6E6', print: '#EE8F52', logout: '#9FB3CC', trash: '#EF5552', bell: '#E2B25E', camera: '#74B6E6' };
 const menuTile = (ic) => tile(ic, ICON_COLOR[ic] || 'var(--lamp)');
 // Matrícula portuguesa. As chapas dos formatos 00-00-AA e 00-AA-00 têm à
 // direita uma faixa amarela com o ano (em cima) e o mês da 1.ª matrícula.
@@ -305,7 +305,7 @@ function plateNeedsDate(c) {
 // se houver mais de 3. iPad: grelha ao lado da foto.
 const FUEL_SHORT = { 'Gasolina 95': ['Gasolina', '95'], 'Gasolina 98': ['Gasolina', '98'], 'Híbrido plug-in': ['Plug-in', 'híbrido'], 'Elétrico': ['Eletricidade', ''] };
 const FACT_KEYS = { hp: 'Potência', torque: 'Binário', fuel: 'Combustível', cc: 'Cilindrada', gearbox: 'Caixa', drive: 'Tração', battery: 'Bateria', range: 'Autonomia', weight: 'Peso', seats: 'Lugares', doors: 'Portas', euro: 'Norma Euro', color: 'Cor' };
-const FACT_ICON = { hp: ['gauge', '#FF9340'], torque: ['tire', '#6FD8FF'], fuel: ['fuel', '#4DA8FF'], cc: ['engine', '#F7BE55'], gearbox: ['wrench', '#2ED3C4'], drive: ['tyre', '#3DDC84'], battery: ['battery', '#3DDC84'], range: ['road', '#2ED3C4'], weight: ['disc', '#9FC3E8'], seats: ['user', '#4DA8FF'], doors: ['car', '#F7BE55'], euro: ['cloud', '#3DDC84'], color: ['drop', 'var(--lamp)'] };
+const FACT_ICON = { hp: ['gauge', '#EE8F52'], torque: ['tire', '#74B6E6'], fuel: ['fuel', '#5B9BF8'], cc: ['engine', '#E2B25E'], gearbox: ['wrench', '#3DBACB'], drive: ['tyre', '#35C08E'], battery: ['battery', '#35C08E'], range: ['road', '#3DBACB'], weight: ['disc', '#9FB3CC'], seats: ['user', '#5B9BF8'], doors: ['car', '#E2B25E'], euro: ['cloud', '#35C08E'], color: ['drop', 'var(--lamp)'] };
 const FACTS_PHONE = 4;
 function factsOf(c) {
   const num = (v, d = 0) => U.num(v, d);
@@ -376,30 +376,28 @@ const carImg = (c, cls) => {
 // Cor do carro -> luz do fundo da app
 // ------------------------------------------------------------------
 // Lê a cor escrita na ficha ("azul escuro", "Vermelho"…). Sem cor: luz neutra.
-// [palavras, luz das lâmpadas, brilho por trás]
+// [palavras, cor dos ícones e linhas, brilho do fundo, cor dos botões, texto dos botões]
 const PAINTS = [
-  [/bord[oôe]|gren[aá]|vinho/, '#FF6A6A', '#8E1B33'],
-  [/vermelh|encarnad/, '#FF5A4A', '#B3202F'],
-  [/laranj/, '#FF9A4A', '#A8480F'],
-  [/amarel|dourad/, '#FFD45A', '#8F6A0C'],
-  [/verde/, '#6BE3A0', '#12694A'],
-  [/turques|petr[oó]leo/, '#62DDE0', '#0E6470'],
-  [/azul/, '#7FB4FF', '#1F4E96'],
-  [/rox|lil[aá]s|violet/, '#C39BFF', '#5A3498'],
-  [/rosa/, '#FF9CC4', '#99355F'],
-  [/castanh|bege|bronze|cobre/, '#F0B987', '#7A4B2A'],
-  [/pret|cinz|cinc|prat|antracit|grafit|branc/, '#DCE7F7', '#46536A']
+  [/bord[oôe]|gren[aá]|vinho/, '#EC7280', '#5E1526', '#A62B42', '#fff'],
+  [/vermelh|encarnad/, '#F4676B', '#7A1A24', '#C9323D', '#fff'],
+  [/laranj/, '#F29A5E', '#74380F', '#C75F1C', '#fff'],
+  [/amarel|dourad/, '#E9C15E', '#66500F', '#E2B544', '#14181F'],
+  [/verde/, '#5CC79A', '#0F4D39', '#1D7F5C', '#fff'],
+  [/turques|petr[oó]leo/, '#5DC2CC', '#0C4A54', '#167682', '#fff'],
+  [/azul/, '#7FAEF5', '#173C77', '#2C64C8', '#fff'],
+  [/rox|lil[aá]s|violet/, '#B49BE8', '#43306F', '#6D4FB8', '#fff'],
+  [/rosa/, '#E88FB0', '#6E2A48', '#B8416F', '#fff'],
+  [/castanh|bege|bronze|cobre/, '#D9AD86', '#573923', '#8F6240', '#fff'],
+  [/pret|cinz|cinc|prat|antracit|grafit|branc/, '#C3CFDF', '#37445A', '#DDE4EE', '#14181F']
 ];
 function paintOf(c) {
   const t = String(c?.color || '').toLowerCase();
   const hit = t && PAINTS.find(([re]) => re.test(t));
-  if (hit) return { lamp: hit[1], glow: hit[2] };
-  return { lamp: '#FFDDB8', glow: '#3A4457' };
+  const [, lamp, glow, btn, on] = hit || [null, '#C9D3E2', '#2F3A4E', '#DDE4EE', '#14181F'];
+  return { lamp, glow, btn, on };
 }
 function applyPaint(c) {
-  const p = paintOf(c);
-  document.body.style.setProperty('--lamp', p.lamp);
-  document.body.style.setProperty('--glow', p.glow);
+  Object.entries(paintOf(c)).forEach(([k, v]) => document.body.style.setProperty('--' + k, v));
 }
 
 const split = (a, b) => `<div class="split"><div class="pane">${a}</div><div class="pane">${b}</div></div>`;
@@ -544,7 +542,7 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
   const h = (v) => (v / max) * room;
   let out = yh ? yearMarks(years, bw, H - bottom) : '';
   data.forEach((d, i) => {
-    const w = Math.min(bw * 0.68, 44);
+    const w = Math.min(bw * 0.52, 30);
     const x = i * bw + (bw - w) / 2;
     const parts = d.parts.filter((p) => p.v > 0);
     // alturas com mínimo, encolhendo as maiores se for preciso para caber
@@ -560,7 +558,7 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
     const clip = `bar${++barSeq}`;
     let y = H - bottom;
     if (parts.length) {
-      out += `<clipPath id="${clip}"><rect x="${x}" y="${y - total}" width="${w}" height="${total}" rx="${Math.min(11, w / 2)}"/></clipPath><g class="grow" style="--i:${Math.max(0, n - 1 - i)}" clip-path="url(#${clip})">`;
+      out += `<clipPath id="${clip}"><rect x="${x}" y="${y - total}" width="${w}" height="${total}" rx="${Math.min(6, w / 2)}"/></clipPath><g class="grow" style="--i:${Math.max(0, n - 1 - i)}" clip-path="url(#${clip})">`;
       parts.forEach((p, k) => {
         y -= hs[k];
         out += `<rect x="${x}" y="${y}" width="${w}" height="${hs[k] + 0.5}" fill="${p.color}"/>`;
@@ -584,7 +582,7 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
 }
 
 // Linhas (evolução do preço). points: [{label, key, v}] por ordem de data
-const LINE_COLORS = ['var(--fuel)', '#F7BE55', '#2ED3C4', '#FF9340', '#C6E84A', '#FF6B5E', '#B9C0CC'];
+const LINE_COLORS = ['var(--fuel)', '#E2B25E', '#3DBACB', '#EE8F52', '#A9CF5C', '#EF5552', '#A9B2C0'];
 function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
   const years = points.map((p) => p.year), yh = hasYears(years) ? YEAR_H : 0;
   const H = 170 + yh, bottom = 22, top = 24 + yh;
@@ -1065,7 +1063,7 @@ function forecastCard(c) {
   const leftM = dim - now.getDate();
   const spentY = sum(items.filter((x) => x.d.startsWith(String(y))), 'v');
   const leftY = (new Date(y, 11, 31) - now) / 86400000;
-  return `<div class="card forecast" style="--tint:#F7BE55"><h4>Previsão <span>ao ritmo dos últimos meses</span></h4>
+  return `<div class="card forecast" style="--tint:#E2B25E"><h4>Previsão <span>ao ritmo dos últimos meses</span></h4>
     <div class="fc"><div><small>Combustível este mês</small><b>≈ ${U.eur(spentM + perDay * leftM)}</b></div>
     <div><small>Por mês</small><b>≈ ${U.eur(perDay * 30.4)}</b></div>
     <div><small>Carro em ${y}</small><b>≈ ${U.eur(spentY + perDay * leftY)}</b></div></div>
@@ -1194,12 +1192,12 @@ function viewFuel(c) {
     ${hint}
     <div class="cons-side">
       <span style="--c:${st.last && st.avg && !st.estimated ? vsAvg(st.last, st.avg) : color}">${icon('drop')}<b>${U.num(st.last, 1)}</b>último</span>
-      <span style="--c:#F7BE55">${icon('euro')}<b>${U.num(st.avgCost, 2)}</b>aos 100 km</span>
+      <span style="--c:#E2B25E">${icon('euro')}<b>${U.num(st.avgCost, 2)}</b>aos 100 km</span>
       ${autonomy ? `<span style="--c:var(--other)">${icon('road')}<b>≈ ${U.num(autonomy, 0)} km</b>autonomia</span>` : ''}
     </div>
   </div>
   <div class="grid">
-    <div class="card stat" style="--tint:#F7BE55"><small>Este mês<i style="--c:#F7BE55">${icon('calendar')}</i></small><b>${U.eur(monthSpent)}</b></div>
+    <div class="card stat" style="--tint:#E2B25E"><small>Este mês<i style="--c:#E2B25E">${icon('calendar')}</i></small><b>${U.eur(monthSpent)}</b></div>
     <div class="card stat" style="--tint:var(--good)"><small>Total gasto<i style="--c:var(--good)">${icon('euro')}</i></small><b>${U.eur(st.totalSpent)}</b></div>
     <div class="card stat" style="--tint:${color}"><small>Preço médio<i style="--c:${color}">${icon(elec ? 'bolt' : 'fuel')}</i></small><b>${U.num(st.avgPrice, elec ? 3 : 3)} €/${unit}</b></div>
     <div class="card stat" style="--tint:var(--other)"><small>${elec ? 'Energia carregada' : 'Km registados'}<i style="--c:var(--other)">${icon(elec ? 'battery' : 'road')}</i></small><b>${elec ? U.num(st.totalLiters, 0) + ' kWh' : U.km(st.distance)}</b></div>
@@ -1346,7 +1344,7 @@ function viewMaint(c) {
     <div class="total-leg">${parts.map((x) => `<span><i style="background:${x.color}"></i>${x.label}<b>${U.eur(x.v)}</b></span>`).join('')}</div>
   </div>
   <div class="grid two">
-    <div class="card stat" style="--tint:#F7BE55"><small>Em ${year}<i style="--c:#F7BE55">${icon('calendar')}</i></small><b>${U.eur(thisYear)}</b><em>sem ${isEV(c) ? 'eletricidade' : 'combustível'}</em></div>
+    <div class="card stat" style="--tint:#E2B25E"><small>Em ${year}<i style="--c:#E2B25E">${icon('calendar')}</i></small><b>${U.eur(thisYear)}</b><em>sem ${isEV(c) ? 'eletricidade' : 'combustível'}</em></div>
     ${next ? `<button class="card stat tap solid ${nSt.cls}" data-action="edit-rem" data-id="${next.id}"><small>${U.esc(remTitle(next))}<i>${icon((REM_TYPES[next.type] || REM_TYPES.outro).icon)}</i></small><b>${nSt.pill.replace(/^Falta(m)? /, '')}</b><em>${nSt.sub}</em></button>`
       : `<button class="card stat tap" data-action="add-rem" data-type="revisao"><small>Próxima revisão<i>${icon('oilcan')}</i></small><b>—</b><em>Definir</em></button>`}
   </div>
@@ -1508,7 +1506,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${menuTile('trash')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="wipe">${menuTile('trash')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 4.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 4.1.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
   return split(a, b);
 }
 
@@ -3579,12 +3577,12 @@ function recapData(year) {
 const NEWS_VER = '3.0';
 const NEWS = [
   ['euro', EXP_COLOR, 'Outras despesas', 'Portagens, estacionamento, lavagens, seguro, IUC, multas… Entram no custo total e no custo por km. Toca em + na Manutenção.'],
-  ['receipt', '#B9C0CC', 'Fotos das faturas', 'Em cada manutenção podes guardar fotos das faturas, na tua conta.'],
-  ['oilcan', '#F7BE55', 'Lembretes por quilómetros', 'Óleo, pneus, correia ou revisão “aos X km”. A app avisa quando faltarem 1000 km e avança sozinha quando registas a manutenção.'],
-  ['gauge', '#2ED3C4', 'Autonomia, previsão e postos', 'Em Consumos: quantos km dá um depósito, quanto vais gastar este mês e qual o posto mais barato para ti.'],
-  ['users', '#FF9340', 'Carro de família', 'Partilha um carro com edição: tu e a família registam no mesmo carro. No separador Carro → Amigos e família.'],
-  ['print', '#3DDC84', 'Relatório para venda', 'Um PDF com o histórico do carro para mostrar a quem o compra.'],
-  ['table', '#4DA8FF', 'Exportar para Excel', 'Todos os registos numa tabela, em Perfil → Cópia de segurança.']
+  ['receipt', '#A9B2C0', 'Fotos das faturas', 'Em cada manutenção podes guardar fotos das faturas, na tua conta.'],
+  ['oilcan', '#E2B25E', 'Lembretes por quilómetros', 'Óleo, pneus, correia ou revisão “aos X km”. A app avisa quando faltarem 1000 km e avança sozinha quando registas a manutenção.'],
+  ['gauge', '#3DBACB', 'Autonomia, previsão e postos', 'Em Consumos: quantos km dá um depósito, quanto vais gastar este mês e qual o posto mais barato para ti.'],
+  ['users', '#EE8F52', 'Carro de família', 'Partilha um carro com edição: tu e a família registam no mesmo carro. No separador Carro → Amigos e família.'],
+  ['print', '#35C08E', 'Relatório para venda', 'Um PDF com o histórico do carro para mostrar a quem o compra.'],
+  ['table', '#5B9BF8', 'Exportar para Excel', 'Todos os registos numa tabela, em Perfil → Cópia de segurança.']
 ];
 function newsBanner() {
   if (!S.cars.length || S.settings.newsSeen === NEWS_VER) return '';
