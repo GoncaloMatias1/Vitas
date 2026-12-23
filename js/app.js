@@ -49,7 +49,7 @@ const CHARGE_TYPES = { casa: 'Casa', ac: 'Posto público (AC)', dc: 'Carregament
 
 const MAINT_CATS = {
   revisao: { label: 'Revisão', icon: 'engine', color: 'var(--maint)' },
-  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: 'var(--amber)' },
+  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: 'var(--sun)' },
   pneus: { label: 'Pneus', icon: 'tyre', color: 'var(--fuel)' },
   travoes: { label: 'Travões', icon: 'brake', color: 'var(--badf)' },
   bateria: { label: 'Bateria', icon: 'battery', color: 'var(--goodf)' },
@@ -75,7 +75,7 @@ const REM_TYPES = {
   iuc: { label: 'IUC', icon: 'doc', color: 'var(--fuel)' },
   seguro: { label: 'Seguro', icon: 'shield', color: 'var(--other)' },
   revisao: { label: 'Revisão', icon: 'engine', color: 'var(--maint)' },
-  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: 'var(--amber)' },
+  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: 'var(--sun)' },
   pneus: { label: 'Pneus', icon: 'tyre', color: 'var(--fuel)' },
   pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: 'var(--other)' },
   correia: { label: 'Correia de distribuição', icon: 'belt', color: 'var(--gray)' },
@@ -290,7 +290,9 @@ function commit() {
 // ------------------------------------------------------------------
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
 // Ícones de menus: cada um tem sempre a mesma cor em toda a app
-const menuTile = (ic) => tile(ic, 'var(--ink)');
+// Cada ícone tem sempre a mesma cor em toda a app
+const ICON_COLOR = { cloud: 'var(--fuel)', key: 'var(--sun)', shield: 'var(--goodf)', user: 'var(--fuel)', users: 'var(--goodf)', info: 'var(--other)', share: 'var(--goodf)', download: 'var(--fuel)', table: 'var(--goodf)', calendar: 'var(--sun)', phone: 'var(--other)', print: 'var(--maint)', logout: 'var(--gray)', camera: 'var(--other)', trash: 'var(--badf)', lamp: 'var(--sun)', cutout: 'var(--maint)', plus: 'var(--sel)', fuel: 'var(--fuel)', bolt: 'var(--elec)', wrench: 'var(--maint)', euro: 'var(--other)', bell: 'var(--sun)', gauge: 'var(--badf)', car: 'var(--fuel)', chevronDown: 'var(--gray)', swap: 'var(--other)' };
+const menuTile = (ic) => tile(ic, ICON_COLOR[ic] || 'var(--ink)');
 // Matrícula portuguesa. As chapas dos formatos 00-00-AA e 00-AA-00 têm à
 // direita uma faixa amarela com o ano (em cima) e o mês da 1.ª matrícula.
 // As da série nova (AA 00 AA, desde 2020) não têm faixa nem traços.
@@ -389,7 +391,7 @@ const PAINTS = [
   [/castanh|bronze|cobre|bege/, [.50, .25, .08]],
   [/pret|cinz|cinc|prat|antracit|grafit|branc/, [.20, .22, .26]]
 ];
-const WALL = { good: [0, .60, .24], warn: [1, .55, 0], bad: [.88, .02, .10], maint: [.97, .36, 0], rem: [1, .76, 0], profile: [.02, .36, 1] };
+const WALL = { good: [0, .60, .24], warn: [1, .55, 0], bad: [.88, .02, .10], maint: [.97, .36, 0], rem: [1, .76, 0], start: [.02, .36, 1] };
 function paintWall(c) {
   const t = String(c?.color || '').toLowerCase();
   return (t && PAINTS.find(([re]) => re.test(t))?.[1]) || [.90, .03, .09];
@@ -945,7 +947,7 @@ function viewCar(c) {
     ${activity}
     ${sec('Mais')}
     <div class="list"><button class="item" data-action="car-photo" data-id="${c.id}">${menuTile('camera')}
-      <span class="item-main"><b>Foto do carro</b><small class="wrap">${!photo ? 'Ainda sem foto' : c.cut ? 'Muda a foto ou marca os faróis' : 'Muda a foto, recorta o carro ou marca os faróis'}</small></span>${icon('chevronRight', 'sm muted')}</button>
+      <span class="item-main"><b>Foto do carro</b><small class="wrap">${!photo ? 'Ainda sem foto' : c.cut ? 'Muda a foto, marca os faróis ou junta fotos do depósito e das rodas' : 'Muda a foto, recorta o carro ou marca os faróis'}</small></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="report" data-id="${c.id}">${menuTile('print')}
       <span class="item-main"><b>Relatório para venda</b><small class="wrap">PDF com o histórico do carro, para mostrar a quem o compra.</small></span>${icon('chevronRight', 'sm muted')}</button></div>`;
 }
@@ -953,7 +955,7 @@ function viewCar(c) {
 // Foto nova: cada carro tem os faróis, a roda e o depósito num sítio diferente
 function markPrompt(c) {
   if (isMemberCar(c) || !safePhoto(c.photo) || photoPrompt(c) || safeSpots(c.spots).lights || S.settings.noMark?.includes(c.id)) return '';
-  return notice('mark-car', 'Marca os faróis e as rodas', 'Diz onde ficam na tua foto. São cinco toques.', `data-id="${c.id}"`, 'mark-hide');
+  return notice('mark-car', 'Marca os faróis e o depósito', 'Os faróis acendem e as etiquetas apontam ao sítio certo. São cinco toques.', `data-id="${c.id}"`, 'mark-hide');
 }
 // Sem foto, ou com a foto por recortar: o topo do painel convida a tratar disso
 function photoPrompt(c) {
@@ -1412,7 +1414,7 @@ function viewProfile() {
     ${car() ? `<button class="item" data-action="report" data-id="${car().id}">${menuTile('print')}<span class="item-main"><b>Relatório para venda</b><small>PDF com o histórico do carro</small></span>${go}</button>` : ''}
     <button class="item" data-action="news">${menuTile('info')}<span class="item-main"><b>Novidades da versão ${NEWS_VER}</b></span>${go}</button>
     <button class="item" data-action="install-help">${menuTile('phone')}<span class="item-main"><b>Instalar no telemóvel</b></span>${go}</button>
-    ${canVibrate ? `<button class="item" data-action="haptics">${menuTile('phone')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
+    ${canVibrate ? `<button class="item" data-action="haptics">${menuTile('bell')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
     <a class="item" href="privacidade.html" target="_blank" rel="noopener">${menuTile('shield')}<span class="item-main"><b>Política de privacidade</b></span>${go}</a>
   </div>
   ${sec(loggedIn() ? 'Sessão' : 'Dados')}
@@ -1421,7 +1423,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar conta</b></span>${go}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 5.0.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 5.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
 }
 
 // ------------------------------------------------------------------
@@ -1466,7 +1468,7 @@ const fuelMode = (c) => {
 };
 // Verde, laranja ou vermelho: a parede dos Consumos diz logo como está o consumo
 function wallOf(c) {
-  if (ui.tab === 'car') return paintWall(c);
+  if (ui.tab === 'car' || ui.tab === 'profile') return paintWall(c);
   if (ui.tab !== 'fuel') return WALL[ui.tab];
   const elec = fuelMode(c) === 'elec', st = elec ? U.elecStats(elecOf(c.id), c.battery) : U.fuelStats(liquidOf(c.id));
   return WALL[st.avg != null && !st.estimated ? consState(c, st.avg, elec)[1] : 'good'];
@@ -1479,11 +1481,44 @@ function safeSpots(x) {
   return { tank: pt(x?.tank), wheel: pt(x?.wheel), glass: pt(x?.glass), lights: l.length ? [l[0], l[1] || [-9, -9]] : null };
 }
 const NO_CAR = { id: 'none', none: true, spots: {} }; // ecrãs iniciais: só a cor
-const sceneCar = (c) => ({ id: c.id, photo: safePhoto(c.photo), cut: safePhoto(c.cut), spots: safeSpots(c.spots) });
+// Cada separador pode ter a sua foto (depósito, rodas, motor…). Sem ela, usa a principal.
+const SHOTS = {
+  fuel: { title: 'Foto dos Consumos', name: 'Consumos', hint: 'O depósito, por exemplo', icon: 'fuel', mark: 'Toca no depósito' },
+  maint: { title: 'Foto da Manutenção', name: 'Manutenção', hint: 'As rodas ou o motor', icon: 'wrench', mark: 'Toca na peça que se vê' },
+  rem: { title: 'Foto dos Lembretes', name: 'Lembretes', hint: 'O para-brisas ou o interior', icon: 'bell', mark: 'Toca no sítio para onde aponta a etiqueta' }
+};
+const shotOf = (c, tab) => { const x = c?.shots?.[tab], p = safePhoto(x?.photo); return p ? { photo: p, at: pt(x.at), part: x.part === 'engine' ? 'engine' : 'wheel' } : null; };
+function sceneCar(c, tab = 'car') {
+  const x = shotOf(c, tab);
+  if (x) return { id: `${c.id}-${tab}`, photo: x.photo, cut: null, spots: {} };
+  return { id: c.id, photo: safePhoto(c.photo), cut: safePhoto(c.cut), spots: safeSpots(c.spots) };
+}
+// O que diz a etiqueta e para onde aponta. Sem sítio marcado, não aparece.
+function tagOf(c) {
+  const x = shotOf(c, ui.tab), sp = safePhoto(c.photo) ? safeSpots(c.spots) : {};
+  const at = x ? x.at : { fuel: sp.tank, maint: sp.wheel, rem: sp.glass }[ui.tab];
+  if (!at) return null;
+  if (ui.tab === 'fuel') {
+    const elec = fuelMode(c) === 'elec', cap = elec ? +c.battery : +c.tank, u = elec ? 'kWh' : 'L';
+    const st = elec ? U.elecStats(elecOf(c.id), c.battery) : U.fuelStats(liquidOf(c.id));
+    const last = [...(elec ? elecOf(c.id) : liquidOf(c.id))].sort(byDateDesc)[0];
+    const value = cap && st.avg ? `${U.num(cap, 0)} ${u} dão para ≈ ${U.num((cap / st.avg) * 100, 0)} km` : last ? `Último: ${U.num(last.liters, 1)} ${u}, ${U.dateShort(last.date)}` : cap ? `Leva ${U.num(cap, 0)} ${u}` : elec ? 'Ainda sem carregamentos' : 'Ainda sem abastecimentos';
+    return { at, title: elec ? 'Bateria' : 'Depósito', value };
+  }
+  if (ui.tab === 'maint') {
+    const engine = x?.part === 'engine', cats = engine ? ['revisao', 'oleo', 'bateria'] : ['pneus', 'travoes'];
+    const v = sum(maintOf(c.id).filter((m) => cats.includes(m.category)), 'cost');
+    return { at, title: engine ? 'Motor, óleo e bateria' : 'Pneus e travões', value: v ? `${U.eur(v)} até hoje` : !engine && c.tyres ? c.tyres : 'Ainda sem gastos' };
+  }
+  const n = ui.tab === 'rem' && remsOf(c)[0];
+  if (!n) return null;
+  const k = remCount(n);
+  return { at, title: remTitle(n), value: k.late ? `Em atraso há ${k.byKm ? U.km(k.v) : `${k.v} ${k.unit}`}` : k.byKm ? `Aos ${U.km(n.dueKm)}` : `Até ${U.dateLong(n.dueDate)}` };
+}
 
 function stageSync(mode, c) {
   const dark = isDark(), app = mode === 'app';
-  const wall = app ? wallOf(c) : WALL.profile, ink = wallInk(wall);
+  const wall = app ? wallOf(c) : WALL.start, ink = wallInk(wall);
   const [num, say] = app ? bigNumber(c) : [[], ''];
   const model = c?.model || carName(c);
   const st = document.body.style;
@@ -1504,8 +1539,8 @@ function stageSync(mode, c) {
   const lamp = $('#lampBtn');
   lamp.setAttribute('aria-pressed', dark);
   lamp.setAttribute('aria-label', dark ? 'Apagar os faróis: modo claro' : 'Acender os faróis: modo escuro');
-  const sc = app ? sceneCar(c) : NO_CAR;
-  scene.show({ tab: app ? ui.tab : 'car', app, dark, wall, ink, num, spots: sc.spots, car: sc });
+  const sc = app ? sceneCar(c, ui.tab) : NO_CAR;
+  scene.show({ tab: app ? ui.tab : 'car', app, dark, wall, ink, num, tag: app ? tagOf(c) : null, car: sc });
 }
 
 // A barra é construída uma vez; depois só mudam o separador escolhido e os avisos
@@ -1696,7 +1731,7 @@ async function photoFrom(file, color, tell = () => {}) {
     let cutd = null, why = '';
     try { cutd = await cutOut(img, color); if (!cutd) why = 'Não encontrei um carro nesta foto. Fica inteira.'; }
     catch (e) { console.warn('Vitas: recorte', e); why = navigator.onLine === false ? 'Sem internet não dá para recortar. Fica a foto inteira.' : 'Não consegui recortar. Fica a foto inteira.'; }
-    return cutd ? { data: cutd } : { data: { photo: await fitDataUrl(file, 1400), photoThumb: await squareJpeg(file, 360), cut: null, spots: null }, why };
+    return cutd ? { data: cutd } : { data: { photo: await fitDataUrl(file, 1600), photoThumb: await squareJpeg(file, 360), cut: null, spots: null }, why };
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -1816,19 +1851,23 @@ function photoSheet(c) {
   if (!c) return;
   const has = safePhoto(c.photo), cutd = has && safePhoto(c.cut);
   if (!has) return choosePhoto(c);
-  const pick = (id, ic, title, sub = '') => `<button type="button" class="row pick" data-ph="${id}"><span>${tile(ic, 'var(--ink)')}<span class="two-l"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></span>${icon('chevronRight', 'sm muted')}</button>`;
+  const pick = (id, ic, title, sub = '') => `<button type="button" class="row pick" data-ph="${id}"><span>${menuTile(ic)}<span class="two-l"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></span>${icon('chevronRight', 'sm muted')}</button>`;
   openSheet({
     title: 'Foto do carro',
     body: `<div class="photo-big">${carImg(c, '')}</div>
       <div class="group">
         ${pick('new', 'camera', 'Escolher outra foto')}
-        ${pick('spots', 'lamp', 'Marcar faróis, roda e depósito', safeSpots(c.spots).lights ? 'Já marcados. Toca para corrigir' : 'Para a câmara e os faróis funcionarem com esta foto')}
+        ${pick('spots', 'lamp', 'Marcar faróis, roda e depósito', safeSpots(c.spots).lights ? 'Já marcados. Toca para corrigir' : 'Para os faróis acenderem e as etiquetas apontarem ao sítio certo')}
         ${cutd ? pick('whole', 'cutout', 'Mostrar sem recorte') : pick('cut', 'cutout', 'Recortar o carro', 'Tira o fundo da foto que já tens')}
         ${pick('del', 'trash', 'Remover a foto')}
       </div>
+      <p class="group-head">Uma foto por separador</p>
+      <div class="group">${Object.entries(SHOTS).map(([k, x]) => pick(`shot-${k}`, x.icon, x.name, shotOf(c, k) ? 'Com foto própria' : x.hint)).join('')}</div>
+      <p class="group-foot">Opcional. Sem foto própria, o separador mostra a foto principal.</p>
       <p class="group-foot">O recorte é feito no teu telemóvel: a foto não é enviada para lado nenhum. A primeira vez demora mais, porque descarrega o que precisa. Se ficar mal, recorta tu na app Fotos do iPhone: carrega no carro até brilhar, guarda a imagem e escolhe-a aqui.</p>`,
     onMount: (form) => form.addEventListener('click', (e) => {
       const q = e.target.closest('[data-ph]')?.dataset.ph;
+      if (q?.startsWith('shot-')) shotSheet(c, q.slice(5));
       if (q === 'new') choosePhoto(c);
       if (q === 'cut') cutExisting(c);
       if (q === 'spots') spotSheet(c);
@@ -1837,13 +1876,77 @@ function photoSheet(c) {
     })
   });
 }
-function setPhoto(c, data, msg) {
+// As fotos ocupam quase todo o espaço: a conta leva 3 MB e o telemóvel cerca de 5
+const PHOTO_ROOM = 2700000;
+function savePhotos(c, data) {
+  const old = Object.fromEntries(Object.keys(data).map((k) => [k, c[k]]));
   Object.assign(c, data, { updatedAt: Date.now() });
+  try {
+    if (JSON.stringify(accountData(S)).length > PHOTO_ROOM) throw new Error('cheio');
+    commit();
+    return true;
+  } catch (e) {
+    console.warn('Vitas: foto', e);
+    Object.assign(c, old);
+    try { commit(); } catch { /* fica como estava */ }
+    toast('Não há espaço para mais fotos. Remove uma primeiro.');
+    return false;
+  }
+}
+function setPhoto(c, data, msg, tab = 'car') {
   closeSheet();
-  if (ui.tab !== 'car') ui.tab = 'car';
+  ui.tab = tab;
   scene.setOpen(false);
-  commit();
-  if (msg) toast(msg);
+  if (savePhotos(c, data) && msg) toast(msg);
+}
+// Foto própria de um separador: escolhe-se a foto e toca-se no sítio para onde a etiqueta aponta
+async function shotSheet(c, tab) {
+  const x = SHOTS[tab], now = shotOf(c, tab);
+  let photo = now?.photo, at = now?.at || null, part = now?.part || 'wheel';
+  const choose = async () => {
+    const file = await pickFile();
+    if (!file) return null;
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImage(url), h = Math.min(img.naturalHeight, img.naturalWidth * 1.15); // muito alta: fica a parte do meio
+      for (let side = 1280; ; side *= .86) {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, h)), cv = canvas(img.naturalWidth * k, h * k);
+        cv.getContext('2d').drawImage(img, 0, ((h - img.naturalHeight) / 2) * k, cv.width, img.naturalHeight * k);
+        const data = jpegUnder(cv, 200000);
+        if (data.length <= 200000 || side < 800) return data;
+      }
+    } catch { toast('Não foi possível ler esta imagem'); return null; } finally { URL.revokeObjectURL(url); }
+  };
+  if (!photo) { photo = await choose(); if (!photo) return; }
+  openSheet({
+    title: x.title,
+    submit: 'Guardar',
+    body: `<div class="mark"><b></b><p></p>
+      ${tab === 'maint' ? `<div class="seg">${[['wheel', 'Rodas'], ['engine', 'Motor']].map(([k, l]) => `<button type="button" data-part="${k}" class="${k === part ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
+      <div class="mark-pic"><img alt="" src="${photo}"><i class="dots"></i></div>
+      <div class="mark-btns"><button type="button" class="btn small" data-new>Trocar foto</button>${now ? '<button type="button" class="btn small ghost" data-del>Remover</button>' : ''}</div></div>`,
+    onMount: (form) => {
+      const draw = () => {
+        form.querySelector('.mark > b').textContent = at ? 'Está marcado' : x.mark;
+        form.querySelector('.mark > p').textContent = at ? 'Toca noutro sítio para mudar.' : 'Sem marca, a foto aparece sem etiqueta.';
+        form.querySelector('.dots').innerHTML = at ? `<s style="left:${at[0] * 100}%;top:${at[1] * 100}%"></s>` : '';
+      };
+      draw();
+      form.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-part]');
+        if (b) { part = b.dataset.part; form.querySelectorAll('[data-part]').forEach((q) => q.classList.toggle('on', q === b)); return; }
+        if (e.target.closest('[data-new]')) { const p = await choose(); if (p) { photo = p; at = null; form.querySelector('.mark-pic img').src = p; draw(); } return; }
+        if (e.target.closest('[data-del]')) { const { [tab]: _, ...rest } = c.shots || {}; setPhoto(c, { shots: rest }, 'Foto removida', tab); return; }
+        const pic = e.target.closest('.mark-pic');
+        if (!pic) return;
+        const q = pic.getBoundingClientRect();
+        at = [(e.clientX - q.left) / q.width, (e.clientY - q.top) / q.height].map((v) => +Math.max(0, Math.min(1, v)).toFixed(3));
+        haptic();
+        draw();
+      });
+    },
+    onSubmit: () => { setPhoto(c, { shots: { ...(c.shots || {}), [tab]: { photo, at, part } } }, `Foto guardada em ${x.name}`, tab); return false; }
+  });
 }
 const busySheet = (txt) => openSheet({ title: 'Foto do carro', body: `<div class="busy"><div class="spinner"></div><b>${txt}</b><p>Fica tudo no teu telemóvel.</p></div>` });
 async function choosePhoto(c) {
@@ -1877,7 +1980,7 @@ async function cutExisting(c) {
 // Tocar na foto para dizer onde está cada coisa: os faróis passam a acender e a
 // câmara sabe para onde ir em cada separador
 function spotSheet(c) {
-  const steps = [['l1', 'Toca no farol maior', 'O que está mais perto de ti. Se a foto é de trás, salta.'], ['l2', 'Toca no outro farol', 'Se só se vê um, salta.'], ['wheel', 'Toca numa roda', 'É para onde a câmara vai na Manutenção.'], ['tank', 'Toca na tampa do depósito', 'Ou na zona de trás do carro, se não se vir.'], ['glass', 'Toca no para-brisas', 'Se a foto é de trás, serve o vidro de trás.']];
+  const steps = [['l1', 'Toca no farol maior', 'O que está mais perto de ti. Se a foto é de trás, salta.'], ['l2', 'Toca no outro farol', 'Se só se vê um, salta.'], ['wheel', 'Toca numa roda', 'É para onde aponta a etiqueta na Manutenção.'], ['tank', 'Toca na tampa do depósito', 'Ou na zona de trás do carro, se não se vir.'], ['glass', 'Toca no para-brisas', 'Se a foto é de trás, serve o vidro de trás.']];
   const old = safeSpots(c.spots), got = { wheel: old.wheel, tank: old.tank, glass: old.glass, l1: old.lights?.[0] || null, l2: old.lights?.[1]?.[0] >= 0 ? old.lights[1] : null };
   let i = 0;
   openSheet({
@@ -2680,7 +2783,7 @@ function addMenu() {
   const energy = [usesFuel(c) && 'fuel', usesElec(c) && 'elec'].filter(Boolean);
   const ids = { car: [...energy, 'maint', 'exp', 'rem', 'km'], fuel: energy, maint: ['maint', 'exp'], rem: ['rem'] }[ui.tab];
   if (ids.length === 1) return ADD[ids[0]][2]();
-  scene.setMenu(ids.map((id) => ({ id, label: ADD[id][0], icon: icon(ADD[id][1]) })));
+  scene.setMenu(ids.map((id) => ({ id, label: ADD[id][0], icon: menuTile(ADD[id][1]) })));
   $('#menu button').focus({ preventScroll: true });
 }
 
@@ -3628,14 +3731,13 @@ function recapData(year) {
 }
 
 // Novidades da versão: aparece uma vez; depois de aberto ou fechado não volta
-const NEWS_VER = '5.0';
+const NEWS_VER = '5.1';
 const NEWS = [
-  ['car', 'O teu carro é a app', 'A câmara vai ao depósito nos Consumos, à roda na Manutenção e ao para-brisas nos Lembretes. Arrasta o carro para o rodar.'],
-  ['cutout', 'Recorta o carro sozinha', 'Escolhe uma foto e a Vitas tira o fundo, no telemóvel. Está em Carro, no fim da página, em Foto do carro.'],
-  ['lamp', 'Modo claro e escuro', 'O botão dos faróis, em cima, troca entre os dois. Marca os faróis na foto para os veres acender.'],
-  ['gauge', 'Um número por separador', 'Quilómetros, litros aos 100, quanto já gastaste e quanto falta para o próximo prazo. Toca nos quilómetros para os atualizar.'],
-  ['fuel', 'A cor diz como estás', 'Nos Consumos a parede fica verde, laranja ou vermelha conforme o que o teu carro gasta.'],
-  ['chevronDown', 'Puxa o painel para cima', 'Está lá tudo o que já tinhas: gráficos, postos, previsão, categorias, histórico, família e relatório.']
+  ['car', 'O carro aparece sempre inteiro', 'Acabou o zoom, que tirava qualidade à foto. Uma etiqueta aponta para o depósito, a roda ou o para-brisas, com os teus números.'],
+  ['camera', 'Uma foto por separador', 'Junta uma foto do depósito, das rodas ou do motor. Está em Carro, no fim da página, em Foto do carro.'],
+  ['chevronDown', 'Puxa de qualquer sítio', 'Podes começar a deslizar em cima do número ou do carro, e o mesmo gesto continua pela página abaixo.'],
+  ['lamp', 'Modo claro e escuro', 'Segue o telemóvel. O botão dos faróis, em cima, troca entre os dois.'],
+  ['fuel', 'A cor diz como estás', 'Nos Consumos a parede fica verde, laranja ou vermelha conforme o que o teu carro gasta.']
 ];
 function newsBanner() {
   if (!S.cars.length || S.settings.newsSeen === NEWS_VER) return '';
@@ -3647,7 +3749,7 @@ function newsSheet() {
   render();
   openSheet({
     title: `Novidades ${NEWS_VER}`,
-    body: `<div class="group">${NEWS.map(([ic, t, d]) => `<div class="row news-row">${tile(ic, 'var(--acc-t)')}<span><b>${t}</b><small>${d}</small></span></div>`).join('')}</div>`
+    body: `<div class="group">${NEWS.map(([ic, t, d]) => `<div class="row news-row">${menuTile(ic)}<span><b>${t}</b><small>${d}</small></span></div>`).join('')}</div>`
   });
 }
 

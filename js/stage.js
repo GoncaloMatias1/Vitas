@@ -69,8 +69,9 @@ void main() {
     col = mix(col, W3, fade * smoothstep(.50, .17, s.y / R.y));
   } else if (mode < 1.5) {
     // ---- foto inteira (sem recorte): as margens desfazem-se na parede ----
-    vec2 u = vec2(c.x, c.y / A);
-    if (u.x > 0. && u.x < 1. && u.y > 0. && u.y < 1.) {
+    vec2 u = vec2(c.x, c.y / A), e0 = u;
+    u = .5 + (u - .5) / 1.06; u.x -= turn * .022; // folga para a foto poder balançar
+    if (e0.x > 0. && e0.x < 1. && e0.y > 0. && e0.y < 1. && u.x > 0. && u.x < 1. && u.y > 0. && u.y < 1.) {
       vec3 a = texture2D(car, vec2(u.x, 1. - u.y)).rgb;
       vec3 b = mix(a, pow(a, vec3(1.15)) * .55, dk);
       vec2 f = (u - fin) * vec2(1., A);
@@ -78,8 +79,8 @@ void main() {
       vec2 d1 = (u - L1) * vec2(1., A), d2 = (u - L2) * vec2(1., A);
       float m = max(smoothstep(1., .4, length(d1) / (.034 * lk)), smoothstep(1., .4, length(d2) / (.028 * lk)));
       b = mix(b, vec3(1.3, 1.22, 1.05) * (.6 + .5 * dot(a, vec3(.33))), m * .8 * on * hasL);
-      float e = smoothstep(0., .26, u.y) * smoothstep(1., .90, u.y);
-      if (w < V - 4. || R.x - V > 1.) e *= smoothstep(0., .07, u.x) * smoothstep(1., .93, u.x);
+      float e = smoothstep(0., .26, e0.y) * smoothstep(1., .90, e0.y);
+      if (w < V - 4. || R.x - V > 1.) e *= smoothstep(0., .07, e0.x) * smoothstep(1., .93, e0.x);
       col = mix(W3, b, e * carA);
     }
     col = mix(col, W3, fade * .75 * smoothstep(.50, .12, s.y / R.y));
@@ -91,6 +92,7 @@ void main() {
   col = mix(col, nCol, n * front);
   if (mode < 1.5 && hasL > .5) {
     vec2 h1 = c - vec2(L1.x + turn * .045, L1.y * A), h2 = c - vec2(L2.x + turn * .028, L2.y * A);
+    if (mode > .5) { h1 = c - ((L1 - .5 + vec2(turn * .022, 0.)) * 1.06 + .5) * vec2(1., A); h2 = c - ((L2 - .5 + vec2(turn * .022, 0.)) * 1.06 + .5) * vec2(1., A); }
     h1 /= lk; h2 /= lk; // faróis pequenos na foto têm um brilho pequeno
     float g = exp(-dot(h1, h1) * 300.) * .55 + exp(-length(h1) * 9.) * .42 + exp(-abs(h1.y) * 110.) * exp(-abs(h1.x) * 5.5) * .38;
     g += exp(-dot(h2, h2) * 420.) * .5 + exp(-length(h2) * 10.) * .36 + exp(-abs(h2.y) * 120.) * exp(-abs(h2.x) * 6.5) * .30;
@@ -111,7 +113,7 @@ void main() {
 // Vidro. r: retângulos (x, y, largura, altura). q: (raio, tinta, sombra).
 //   0 menu do +   1 barra de separadores   2 painel   3 e 4 botões redondos
 const FS_GLASS = HP + `
-uniform sampler2D sc, bl; uniform vec2 R; uniform vec4 r[5]; uniform vec3 q[5]; uniform vec4 bub; uniform float dk, yl, side;
+uniform sampler2D sc, bl; uniform vec2 R; uniform vec4 r[5]; uniform vec3 q[5]; uniform vec4 bub; uniform float dk, yl, side; uniform vec3 wl;
 float rr(vec2 p, vec2 b, float k) { vec2 a = abs(p) - b + k; return length(max(a, 0.)) + min(max(a.x, a.y), 0.) - k; }
 vec2 uv(vec2 s) { return vec2(s.x, R.y - s.y) / R; }
 void main() {
@@ -142,9 +144,11 @@ void main() {
       float bd = rr(bp, bub.zw, min(bub.z, bub.w)), m = smoothstep(1., -1., bd), bt = clamp(1. + bd / 14., 0., 1.), b3 = bt * bt * bt;
       vec2 bo = -normalize(bp / bub.zw + 1e-4) * (1. - sqrt(max(0., 1. - bt * bt))) * 13.;
       g = mix(g, mix(texture2D(bl, uv(s + bo)).rgb, texture2D(sc, uv(s + bo)).rgb, .35), m * .6);
-      g = mix(g, mix(vec3(yl), vec3(.05, .05, .06), dk), mix(mix(.22, .24, yl), .50, dk) * (1. - m) * (1. - .5 * smoothstep(.45, 1., t)));
+      // a barra tem sempre a cor do separador, nunca a do que está por trás
+      vec3 wc = mix(wl * mix(.80, .97, yl), vec3(.07, .07, .08) + wl * .12, dk);
+      g = mix(g, wc, .90 * (1. - m));
       g = mix(g, vec3(1.), m * mix(.95 - .45 * b3, .17 + .12 * b3, dk));
-    } else if (i > 2) g = mix(g, vec3(1.), .14);
+    } else if (i == 3) g = mix(g, vec3(1.), .14);
     else g = mix(g, tint, ta);
     g += smoothstep(.80, 1., t) * (.16 * max(0., dot(n, vec2(-.55, -.83))) + .07 * max(0., dot(n, vec2(.6, .8))));
     col = mix(col, g, smoothstep(0., -1.2, d));
@@ -158,7 +162,7 @@ export function createStage(cv) {
   const gl = cv.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
   const S = {};                       // molas: x (valor), v (velocidade), t (alvo)
   const sp = (k, v, st = 170, da = 22, e = .0004) => (S[k] = { x: v, v: 0, t: v, st, da, e });
-  let W = 0, H = 0, V = 0, numY = 0, maxD = Math.min(window.devicePixelRatio || 1, 2);
+  let W = 0, H = 0, V = 0, numY = 0, maxD = Math.min(window.devicePixelRatio || 1, 2.5);
   let P = null, tex = {}, fb = {}, ready = false, lost = false;
   let carSrc = null, carA = 1, mode = 2, lights = null;
   let cA = [.89, 0, .12], cB = cA, cX = 60, cY = 0;
@@ -171,7 +175,7 @@ export function createStage(cv) {
   sp('panel', 600, 230, 26, .05); sp('bub', 60, 330, 25, .05); sp('menu', 0, 300, 23);
   sp('dk', 0, 60, 15); sp('on', 0, 260, 20); sp('turn', 0, 75, 9); sp('lit', 0, 90, 16);
   sp('ink', 0, 120, 20); sp('na', 0, 120, 20); sp('fs', 100, 110, 19, .02); sp('cm', 0, 130, 21); sp('cmx', 0, 110, 19, .02);
-  sp('wp', 1, 42, 13.5, .002); sp('pw', 0, 16, 8); sp('front', 0, 95, 17.5); sp('ca', 1, 90, 18);
+  sp('wp', 1, 42, 13.5, .002); sp('pw', 0, 16, 8); sp('front', 0, 95, 17.5); sp('ca', 1, 90, 18); sp('tag', 0, 150, 17);
   for (let i = 0; i < SLOTS; i++) { sp('d' + i, 0, 38 + i * 3, 10.5); sp('a' + i, 0, 130, 21); sp('x' + i, 0, 110, 19, .02); sp('y' + i, 0, 110, 19, .02); }
 
   function step(dt) {
@@ -293,15 +297,16 @@ export function createStage(cv) {
 
   // rows: linhas de texto só com algarismos e, no máximo, uma vírgula ("175", "393", "8,0")
   let numRows = [], numKey = '';
-  function setNumber(rows, spin = false) {
-    numRows = rows;
+  let numCap = .29;
+  function setNumber(rows, spin = false, cap = numCap) {
+    numRows = rows; numCap = cap;
     const n = rows.reduce((a, r) => a + r.replace(',', '').length, 0);
     S.na.t = n ? 1 : 0;
     if (!n || !V) { numKey = ''; return; }
     if (!numDw) { nx.font = FONT(200); numDw = (nx.measureText('0').width / 200) * .93; }
     const cw = numDw * .46, x0 = V >= 600 ? 28 : 16;
     const wide = Math.max(...rows.map((r) => [...r].reduce((a, ch) => a + (ch === ',' ? cw : numDw), 0)));
-    const hmax = rows.length > 1 ? H * (H < 620 ? .175 : .205) : H * .29;
+    const hmax = rows.length > 1 ? H * (H < 620 ? .175 : .205) : H * cap;
     const fs = Math.min((V - x0 * 2) / wide, hmax, V * .62, rows.length > 1 ? 230 : 300);
     S.fs.t = fs;
     let i = 0, comma = false;
@@ -328,11 +333,12 @@ export function createStage(cv) {
   const tile = document.createElement('canvas');
   function putCar() {
     if (!gl || !carSrc) return;
-    tile.width = 2048; tile.height = 1024;
+    const th = carSrc.car.height > 1100 ? 2048 : 1024;
+    tile.width = 2048; tile.height = th;
     const t = tile.getContext('2d');
-    t.clearRect(0, 0, 2048, 1024);
+    t.clearRect(0, 0, 2048, th);
     t.imageSmoothingQuality = 'high';
-    t.drawImage(carSrc.car, 0, 0, 2048, 1024);
+    t.drawImage(carSrc.car, 0, 0, 2048, th);
     upload(tex.car, tile, true);
     if (carSrc.shadow) upload(tex.shd, carSrc.shadow);
     tile.width = tile.height = 1;
@@ -406,6 +412,8 @@ export function createStage(cv) {
     const vel = Math.min(18, Math.abs(S.bub.v) * .028);
     gl.uniform4f(u.bub, S.bub.x, bub.y, bub.hw + vel, 27 - vel * .42);
     gl.uniform1f(u.dk, S.dk.x); gl.uniform1f(u.yl, S.ink.x); gl.uniform1f(u.side, glass[2]?.side || 0);
+    const wt = Math.min(1, Math.max(0, S.wp.x));
+    gl.uniform3f(u.wl, ...cA.map((v, i) => v + (cB[i] - v) * wt));
     tri();
   }
 
@@ -607,7 +615,7 @@ export async function buildCar({ id, photo, cut, lights, none }) {
     } else src = { car: drawing(), shadow: null, mode: 'draw' };
     hit = { key, src };
     cache.set(id, hit);
-    if (cache.size > 3) cache.delete(cache.keys().next().value);
+    if (cache.size > 5) cache.delete(cache.keys().next().value);
   }
   return { ...hit.src, lights: photo ? lights || null : null, key };
 }
