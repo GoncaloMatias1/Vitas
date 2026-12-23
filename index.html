@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <!-- Cor de fundo da app logo no primeiro instante (antes do CSS). É a mesma
        cor das imagens de arranque, por isso a passagem para a app não se nota -->
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <style>html,body{background:#000}</style>
   <!-- Política de segurança: só corre código da própria app e só fala com o Supabase do projeto -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tralrlccaltkxbwdrtgj.supabase.co wss://tralrlccaltkxbwdrtgj.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tralrlccaltkxbwdrtgj.supabase.co wss://tralrlccaltkxbwdrtgj.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Vitas</title>
@@ -81,34 +81,33 @@
   <link rel="apple-touch-startup-image" href="splash/dark-2048x1536.jpg" media="screen and (device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: dark)">
   <link rel="apple-touch-startup-image" href="splash/dark-1488x2266.jpg" media="screen and (device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)">
   <link rel="apple-touch-startup-image" href="splash/dark-2266x1488.jpg" media="screen and (device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: dark)">
-  <link rel="preload" href="fonts/urbanist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
-  <div class="bg" aria-hidden="true"><span></span><span></span><span></span></div>
+<body class="loading">
+  <!-- O cenário: parede, números, carro e vidro, tudo desenhado em js/stage.js -->
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div id="touch" role="img" aria-label="O teu carro. Arrasta para o rodar, toca para dar sinal de luzes."></div>
 
+  <header class="top">
+    <button class="who" id="carChip" type="button"><h1 id="title"></h1><i id="chev"></i></button>
+    <p id="say" aria-live="polite"></p>
+    <button class="round-btn" id="lampBtn" type="button" aria-label="Acender os faróis"></button>
+    <button class="round-btn" id="addBtn" type="button" aria-label="Adicionar" aria-haspopup="menu" aria-expanded="false"></button>
+  </header>
 
-  <!-- A página não faz scroll: só esta área faz. Assim a barra de baixo
-       fica sempre no mesmo sítio, em qualquer ecrã. -->
-  <div class="scroller" id="scroller">
-    <div class="page-wrap">
-      <header class="top">
-        <div class="top-bar">
-          <button class="chip glass" id="carChip" type="button"></button>
-          <button class="round-btn glass" id="friendsBtn" type="button" aria-label="Amigos" hidden></button>
-          <button class="round-btn glass" id="addBtn" type="button" aria-label="Adicionar"></button>
-        </div>
-        <h1 id="title"></h1>
-      </header>
-      <main id="main"></main>
-    </div>
-  </div>
+  <!-- A página não faz scroll: só o painel de vidro faz, depois de puxado para cima -->
+  <section class="panel" id="panel" aria-label="Detalhes">
+    <button class="grab" type="button" aria-label="Abrir ou fechar os detalhes" aria-expanded="false"><i></i></button>
+    <div id="scroller"><main id="main"></main></div>
+  </section>
 
-  <nav class="tabbar glass" id="tabbar"></nav>
+  <nav id="tabbar" aria-label="Páginas"></nav>
+  <div id="menu" role="menu" aria-label="Adicionar" inert></div>
+  <div class="spinner boot" aria-hidden="true"></div>
 
   <div class="sheet-backdrop" id="backdrop"></div>
   <section class="sheet" id="sheet" role="dialog" aria-modal="true"></section>
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status"></div>
 
   <input type="file" id="importInput" accept="application/json,.json" hidden>
   <script src="js/vendor/supabase.js"></script>

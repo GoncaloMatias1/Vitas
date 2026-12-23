@@ -3,6 +3,8 @@ import { createSync, authError, sb } from './sync.js';
 import * as social from './social.js';
 import * as family from './family.js';
 import { icon, tabIcon } from './icons.js';
+import { createScene } from './scene.js';
+import { autoCut, ownAlpha, maskBounds } from './cut.js';
 import * as U from './utils.js';
 
 // Proteção contra "clickjacking": a app recusa-se a funcionar dentro de um
@@ -46,38 +48,38 @@ const CAR_ENERGY = [...CAR_FUELS, 'Híbrido plug-in', 'Elétrico'];
 const CHARGE_TYPES = { casa: 'Casa', ac: 'Posto público (AC)', dc: 'Carregamento rápido (DC)', trabalho: 'Trabalho', outro: 'Outro' };
 
 const MAINT_CATS = {
-  revisao: { label: 'Revisão', icon: 'engine', color: '#EE8F52' },
-  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: '#E2B25E' },
-  pneus: { label: 'Pneus', icon: 'tyre', color: '#74B6E6' },
-  travoes: { label: 'Travões', icon: 'brake', color: '#EF5552' },
-  bateria: { label: 'Bateria', icon: 'battery', color: '#35C08E' },
-  reparacao: { label: 'Reparação', icon: 'wrench', color: '#A9B2C0' },
-  outro: { label: 'Outro', icon: 'dots', color: '#B8ADA2' }
+  revisao: { label: 'Revisão', icon: 'engine', color: 'var(--maint)' },
+  oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: 'var(--amber)' },
+  pneus: { label: 'Pneus', icon: 'tyre', color: 'var(--fuel)' },
+  travoes: { label: 'Travões', icon: 'brake', color: 'var(--badf)' },
+  bateria: { label: 'Bateria', icon: 'battery', color: 'var(--goodf)' },
+  reparacao: { label: 'Reparação', icon: 'wrench', color: 'var(--gray)' },
+  outro: { label: 'Outro', icon: 'dots', color: 'var(--gray)' }
 };
 
 // Outras despesas do carro (para o custo real por km)
 const EXP_CATS = {
-  portagens: { label: 'Portagens', icon: 'road', color: '#3DBACB' },
-  estacionamento: { label: 'Estacionamento', icon: 'parking', color: '#5B9BF8' },
-  lavagem: { label: 'Lavagem', icon: 'wash', color: '#74B6E6' },
-  seguro: { label: 'Seguro', icon: 'shield', color: '#3DBACB' },
-  iuc: { label: 'IUC', icon: 'doc', color: '#5B9BF8' },
-  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#35C08E' },
-  multa: { label: 'Multa', icon: 'alert', color: '#EF5552' },
-  outro: { label: 'Outra despesa', icon: 'euro', color: '#B8ADA2' }
+  portagens: { label: 'Portagens', icon: 'road', color: 'var(--other)' },
+  estacionamento: { label: 'Estacionamento', icon: 'parking', color: 'var(--fuel)' },
+  lavagem: { label: 'Lavagem', icon: 'wash', color: 'var(--fuel)' },
+  seguro: { label: 'Seguro', icon: 'shield', color: 'var(--other)' },
+  iuc: { label: 'IUC', icon: 'doc', color: 'var(--fuel)' },
+  inspecao: { label: 'Inspeção', icon: 'clipboard', color: 'var(--goodf)' },
+  multa: { label: 'Multa', icon: 'alert', color: 'var(--badf)' },
+  outro: { label: 'Outra despesa', icon: 'euro', color: 'var(--gray)' }
 };
 const EXP_COLOR = 'var(--other)';
 
 const REM_TYPES = {
-  inspecao: { label: 'Inspeção', icon: 'clipboard', color: '#35C08E' },
-  iuc: { label: 'IUC', icon: 'doc', color: '#5B9BF8' },
-  seguro: { label: 'Seguro', icon: 'shield', color: '#3DBACB' },
-  revisao: { label: 'Revisão', icon: 'engine', color: '#EE8F52' },
-  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: '#E2B25E' },
-  pneus: { label: 'Pneus', icon: 'tyre', color: '#74B6E6' },
-  pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: '#3DBACB' },
-  correia: { label: 'Correia de distribuição', icon: 'belt', color: '#A9B2C0' },
-  outro: { label: 'Outro', icon: 'bell', color: '#D98BA2' }
+  inspecao: { label: 'Inspeção', icon: 'clipboard', color: 'var(--goodf)' },
+  iuc: { label: 'IUC', icon: 'doc', color: 'var(--fuel)' },
+  seguro: { label: 'Seguro', icon: 'shield', color: 'var(--other)' },
+  revisao: { label: 'Revisão', icon: 'engine', color: 'var(--maint)' },
+  oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: 'var(--amber)' },
+  pneus: { label: 'Pneus', icon: 'tyre', color: 'var(--fuel)' },
+  pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: 'var(--other)' },
+  correia: { label: 'Correia de distribuição', icon: 'belt', color: 'var(--gray)' },
+  outro: { label: 'Outro', icon: 'bell', color: 'var(--gray)' }
 };
 // Intervalos habituais: o que vier primeiro (km ou tempo)
 const KM_DEFAULTS = { oleo: 15000, revisao: 20000, pneus: 40000, correia: 60000 };
@@ -179,7 +181,7 @@ function remStatus(r) {
     const left = kmLeft(r);
     const est = kmEstimate(r);
     return {
-      sub: `Aos ${U.km(r.dueKm)}${est && left > 0 ? ` · ≈ ${U.dateShort(est)}` : ''}`,
+      sub: `Aos ${U.km(r.dueKm)}${est && left > 0 ? `, por volta de ${U.dateShort(est)}` : ''}`,
       pill: left < 0 ? `Passou ${U.km(-left)}` : `Faltam ${U.km(left)}`,
       cls: left < 0 ? 'red' : left <= 1000 ? 'orange' : 'green',
       soon: left <= 1000
@@ -288,8 +290,7 @@ function commit() {
 // ------------------------------------------------------------------
 const tile = (ic, color) => `<span class="tile" style="--c:${color}">${icon(ic)}</span>`;
 // Ícones de menus: cada um tem sempre a mesma cor em toda a app
-const ICON_COLOR = { cloud: '#5B9BF8', key: '#EE8F52', shield: '#35C08E', user: '#5B9BF8', users: '#35C08E', info: '#9FB3CC', share: '#35C08E', download: '#5B9BF8', table: '#3DBACB', calendar: '#E2B25E', phone: '#74B6E6', print: '#EE8F52', logout: '#9FB3CC', trash: '#EF5552', bell: '#E2B25E', camera: '#74B6E6' };
-const menuTile = (ic) => tile(ic, ICON_COLOR[ic] || 'var(--lamp)');
+const menuTile = (ic) => tile(ic, 'var(--ink)');
 // Matrícula portuguesa. As chapas dos formatos 00-00-AA e 00-AA-00 têm à
 // direita uma faixa amarela com o ano (em cima) e o mês da 1.ª matrícula.
 // As da série nova (AA 00 AA, desde 2020) não têm faixa nem traços.
@@ -305,7 +306,6 @@ function plateNeedsDate(c) {
 // se houver mais de 3. iPad: grelha ao lado da foto.
 const FUEL_SHORT = { 'Gasolina 95': ['Gasolina', '95'], 'Gasolina 98': ['Gasolina', '98'], 'Híbrido plug-in': ['Plug-in', 'híbrido'], 'Elétrico': ['Eletricidade', ''] };
 const FACT_KEYS = { hp: 'Potência', torque: 'Binário', fuel: 'Combustível', cc: 'Cilindrada', gearbox: 'Caixa', drive: 'Tração', battery: 'Bateria', range: 'Autonomia', weight: 'Peso', seats: 'Lugares', doors: 'Portas', euro: 'Norma Euro', color: 'Cor' };
-const FACT_ICON = { hp: ['gauge', '#EE8F52'], torque: ['tire', '#74B6E6'], fuel: ['fuel', '#5B9BF8'], cc: ['engine', '#E2B25E'], gearbox: ['wrench', '#3DBACB'], drive: ['tyre', '#35C08E'], battery: ['battery', '#35C08E'], range: ['road', '#3DBACB'], weight: ['disc', '#9FB3CC'], seats: ['user', '#5B9BF8'], doors: ['car', '#E2B25E'], euro: ['cloud', '#35C08E'], color: ['drop', 'var(--lamp)'] };
 const FACTS_PHONE = 4;
 function factsOf(c) {
   const num = (v, d = 0) => U.num(v, d);
@@ -336,14 +336,10 @@ function chosenFacts(c) {
 }
 function heroFacts(c) {
   const all = factsOf(c);
-  if (!all.length) return '';
   const chosen = chosenFacts(c);
-  const phone = chosen ? all.filter((f) => chosen.includes(f.k)) : all.slice(0, FACTS_PHONE);
-  const pk = new Set(phone.map((f) => f.k));
-  // iPad: os escolhidos primeiro e depois os outros (até 9)
-  const ordered = [...phone, ...all.filter((f) => !pk.has(f.k))];
-  return `<div class="facts ${phone.length ? '' : 'none'}" style="--n:${Math.max(phone.length, 1)};--m:${Math.min(ordered.length, 6)}">${ordered.map((f, i) =>
-    `<div class="${pk.has(f.k) ? 'on' : ''} ${i >= 6 ? 'extra' : ''}"><i style="--c:${FACT_ICON[f.k][1]}">${icon(FACT_ICON[f.k][0])}</i><b>${U.esc(f.v)}</b><small>${U.esc(f.u) || f.label}</small></div>`).join('')}</div>`;
+  const show = chosen ? all.filter((f) => chosen.includes(f.k)) : all.slice(0, FACTS_PHONE);
+  if (!show.length) return '';
+  return `<div class="facts" style="--n:${show.length}">${show.map((f) => `<div><b>${U.esc(f.v)}</b><small>${U.esc(f.u) || f.label}</small></div>`).join('')}</div>`;
 }
 
 function plate(p, firstReg) {
@@ -366,79 +362,61 @@ function plate(p, firstReg) {
 // vindos de outra pessoa (amigos) nunca conseguem injetar código na página.
 const safePhoto = (p) => (typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : null);
 const carImg = (c, cls) => {
-  const p = safePhoto(c?.photo);
+  // carro recortado: usa a miniatura, já com um fundo liso por trás
+  const p = safePhoto(c?.cut ? c.photoThumb || c.photo : c?.photo);
   // Sem foto: um desenho neutro de um carro
   if (!p) return `<span class="${cls} nopic">${icon('car')}</span>`;
   return `<img src="${p}" alt="" class="${cls} photo">`;
 };
 
 // ------------------------------------------------------------------
-// Cor do carro -> luz do fundo da app
+// Cores da parede
 // ------------------------------------------------------------------
-// Lê a cor escrita na ficha ("azul escuro", "Vermelho"…). Sem cor: luz neutra.
-// [palavras, cor dos ícones e linhas, brilho do fundo, cor dos botões, texto dos botões]
+// Cada separador tem a sua cor; no Carro é a da pintura, lida da ficha
+// ("azul escuro", "Vermelho"…). Valores RGB de 0 a 1, para o cenário.
 const PAINTS = [
-  [/bord[oôe]|gren[aá]|vinho/, '#EC7280', '#5E1526', '#A62B42', '#fff'],
-  [/vermelh|encarnad/, '#F4676B', '#7A1A24', '#C9323D', '#fff'],
-  [/laranj/, '#F29A5E', '#74380F', '#C75F1C', '#fff'],
-  [/amarel|dourad/, '#E9C15E', '#66500F', '#E2B544', '#14181F'],
-  [/verde/, '#5CC79A', '#0F4D39', '#1D7F5C', '#fff'],
-  [/turques|petr[oó]leo/, '#5DC2CC', '#0C4A54', '#167682', '#fff'],
-  [/azul/, '#7FAEF5', '#173C77', '#2C64C8', '#fff'],
-  [/rox|lil[aá]s|violet/, '#B49BE8', '#43306F', '#6D4FB8', '#fff'],
-  [/rosa/, '#E88FB0', '#6E2A48', '#B8416F', '#fff'],
-  [/castanh|bege|bronze|cobre/, '#D9AD86', '#573923', '#8F6240', '#fff'],
-  [/pret|cinz|cinc|prat|antracit|grafit|branc/, '#C3CFDF', '#37445A', '#DDE4EE', '#14181F']
+  [/bord[oôe]|gren[aá]|vinho/, [.56, .02, .13]],
+  [/vermelh|encarnad/, [.90, .03, .09]],
+  [/laranj/, [.97, .36, 0]],
+  [/amarel|dourad/, [1, .76, 0]],
+  [/turques|petr[oó]leo/, [0, .52, .58]],
+  [/verde.*(escur|floresta|garrafa)/, [0, .34, .17]],
+  [/verde/, [0, .56, .24]],
+  [/azul.*(escur|marinho|noite)/, [.03, .17, .60]],
+  [/azul/, [.02, .36, 1]],
+  [/rox|lil[aá]s|violet/, [.40, .10, .78]],
+  [/rosa/, [.93, .10, .42]],
+  [/castanh|bronze|cobre|bege/, [.50, .25, .08]],
+  [/pret|cinz|cinc|prat|antracit|grafit|branc/, [.20, .22, .26]]
 ];
-function paintOf(c) {
+const WALL = { good: [0, .60, .24], warn: [1, .55, 0], bad: [.88, .02, .10], maint: [.97, .36, 0], rem: [1, .76, 0], profile: [.02, .36, 1] };
+function paintWall(c) {
   const t = String(c?.color || '').toLowerCase();
-  const hit = t && PAINTS.find(([re]) => re.test(t));
-  const [, lamp, glow, btn, on] = hit || [null, '#C9D3E2', '#2F3A4E', '#DDE4EE', '#14181F'];
-  return { lamp, glow, btn, on };
+  return (t && PAINTS.find(([re]) => re.test(t))?.[1]) || [.90, .03, .09];
 }
-function applyPaint(c) {
-  Object.entries(paintOf(c)).forEach(([k, v]) => document.body.style.setProperty('--' + k, v));
+// Contraste (WCAG): escolhe texto escuro nas paredes claras e escurece a cor
+// da parede até se ler bem quando é usada como texto sobre branco
+const lum = (c) => { const f = c.map((v) => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+const css = (c) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join()})`;
+const wallInk = (c) => lum(c) > .42;
+function accentOf(c, dark) {
+  let k = c;
+  if (dark) for (let i = 0; i < 20 && lum(k) < .30; i++) k = k.map((v) => v + (1 - v) * .10);
+  else for (let i = 0; i < 30 && 1.05 / (lum(k) + .05) < 4.7; i++) k = k.map((v) => v * .94);
+  return css(k);
 }
+const darkMode = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => (S.settings.theme === 'dark' ? true : S.settings.theme === 'light' ? false : darkMode.matches);
+darkMode.addEventListener('change', () => render());
 
-const split = (a, b) => `<div class="split"><div class="pane">${a}</div><div class="pane">${b}</div></div>`;
+// Título de secção dentro do painel
+const sec = (title, side = '', cls = '') => `<h3 class="${cls}">${title}${side ? `<span>${side}</span>` : ''}</h3>`;
+const cell = (label, value, cls = '') => `<div><span>${label}</span><b class="${cls}">${value}</b></div>`;
 
 function emptyState(ic, title, text, action, btn) {
-  return `<div class="card empty">
-    <div class="empty-ico">${icon(ic)}</div>
-    <h3>${title}</h3><p>${text}</p>
-    ${action ? `<button class="btn primary" data-action="${action}">${icon('plus')}${btn}</button>` : ''}
+  return `<div class="hero"><h2>${title}</h2><p>${text}</p>
+    ${action ? `<button class="btn primary wide" data-action="${action}">${icon('plus')}${btn}</button>` : ''}
   </div>`;
-}
-
-// Gráfico de barras em SVG. data: [{label, parts:[{v,color}]}]
-function bars(data, { fmt = (v) => U.num(v, 1), avg = null, showValues = true } = {}) {
-  const W = 320, H = 150, padX = 6, bottom = 20, top = 18;
-  const n = data.length;
-  const totals = data.map((d) => d.parts.reduce((a, p) => a + p.v, 0));
-  const max = Math.max(...totals, avg || 0) * 1.12 || 1;
-  const bw = (W - padX * 2) / n;
-  const h = (v) => (v / max) * (H - bottom - top);
-  let out = '';
-  data.forEach((d, i) => {
-    const w = Math.min(bw * 0.62, 34);
-    const x = padX + i * bw + (bw - w) / 2;
-    let y = H - bottom;
-    d.parts.forEach((p, k) => {
-      const ph = h(p.v);
-      if (ph <= 0) return;
-      y -= ph;
-      const last = k === d.parts.length - 1 || d.parts.slice(k + 1).every((q) => q.v <= 0);
-      out += `<rect x="${x}" y="${y}" width="${w}" height="${ph}" rx="${last ? Math.min(6, w / 2) : 0}" fill="${p.color}"/>`;
-      if (!last) out += `<rect x="${x}" y="${y}" width="${w}" height="${Math.min(ph, 6)}" fill="${p.color}"/>`;
-    });
-    if (showValues && totals[i] > 0) out += `<text x="${x + w / 2}" y="${y - 5}" class="cv">${fmt(totals[i])}</text>`;
-    out += `<text x="${x + w / 2}" y="${H - 5}" class="cl">${U.esc(d.label)}</text>`;
-  });
-  if (avg) {
-    const y = H - bottom - h(avg);
-    out += `<line x1="0" x2="${W}" y1="${y}" y2="${y}" class="avg"/>`;
-  }
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" preserveAspectRatio="none">${out}</svg>`;
 }
 
 // ---------- Gráficos com scroll horizontal ----------
@@ -462,53 +440,7 @@ function hydrateCharts() {
     el.scrollLeft = el.scrollWidth;
   });
 }
-let resizeT;
-window.addEventListener('resize', () => {
-  hydrateCharts();
-  clearTimeout(resizeT);
-  resizeT = setTimeout(balanceSplit, 120);
-});
-
-// ---------- Duas colunas equilibradas (iPad na horizontal e computador) ----------
-// Os blocos da página (título de secção + cartão) são repartidos pelas duas
-// colunas mantendo a ordem de leitura: a coluna da esquerda fica com os
-// primeiros, a da direita com os restantes, escolhendo o corte que deixa as
-// duas com alturas mais parecidas.
-const SPLIT_GAP = 12;
-function balanceSplit() {
-  const split = document.querySelector('#main .split');
-  if (!split) return;
-  const panes = split.querySelectorAll(':scope > .pane');
-  if (panes.length !== 2) return;
-  const [L, R] = panes;
-  // Junta tudo pela ordem original (esquerda e depois direita)
-  const nodes = [...L.children, ...R.children];
-  const blocks = [];
-  for (const el of nodes) {
-    const last = blocks[blocks.length - 1];
-    if (last && last.open) { last.els.push(el); last.open = false; continue; }
-    const isHead = el.matches('h4.section, button.section');
-    blocks.push({ els: [el], open: isHead });
-  }
-  // Uma coluna: a ordem já é a original (esquerda e depois direita), não se mexe
-  if (getComputedStyle(split).display !== 'grid') return;
-  const h = blocks.map((b) => {
-    const a = b.els[0].getBoundingClientRect();
-    const z = b.els[b.els.length - 1].getBoundingClientRect();
-    return Math.max(0, z.bottom - a.top);
-  });
-  const total = h.reduce((x, y) => x + y, 0) + SPLIT_GAP * Math.max(0, h.length - 1);
-  let best = 1, bestDiff = Infinity, acc = 0;
-  for (let k = 1; k < blocks.length; k++) {
-    acc += h[k - 1] + (k > 1 ? SPLIT_GAP : 0);
-    const right = total - acc - SPLIT_GAP;
-    const diff = Math.max(acc, right);
-    if (diff < bestDiff - 1) { bestDiff = diff; best = k; }
-  }
-  blocks.forEach((b, i) => b.els.forEach((el) => (i < best ? L : R).appendChild(el)));
-  // Mudar um elemento de sítio repõe o scroll: os gráficos voltam aos meses mais recentes
-  split.querySelectorAll('.hscroll.scrolls').forEach((el) => (el.scrollLeft = el.scrollWidth));
-}
+window.addEventListener('resize', () => hydrateCharts());
 
 // Barras (uma por mês ou por atesto). data: [{label, parts:[{v,color}]}]
 // Cada parte com valor tem sempre altura mínima, para nunca desaparecer ao
@@ -567,7 +499,7 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
     }
     if (parts.length > 1) {
       [...parts].reverse().forEach((p, k) => {
-        out += `<text x="${x + w / 2}" y="${y - 6 - k * 13}" class="cv" style="fill:${p.color}">${fmt(p.v)}</text>`;
+        out += `<text x="${x + w / 2}" y="${y - 6 - k * 13}" class="cv" style="fill:color-mix(in srgb, ${p.color} 66%, var(--ink))">${fmt(p.v)}</text>`;
       });
     } else if (totals[i] > 0) {
       out += `<text x="${x + w / 2}" y="${y - 6}" class="cv">${fmt(totals[i])}</text>`;
@@ -582,10 +514,10 @@ function barsSvg(data, W, { fmt = (v) => U.num(v, 1), avg = null } = {}) {
 }
 
 // Linhas (evolução do preço). points: [{label, key, v}] por ordem de data
-const LINE_COLORS = ['var(--fuel)', '#E2B25E', '#3DBACB', '#EE8F52', '#A9CF5C', '#EF5552', '#A9B2C0'];
+const LINE_COLORS = ['var(--fuel)', 'var(--maint)', 'var(--goodf)', 'var(--amber)', 'var(--other)', 'var(--badf)', 'var(--gray)'];
 function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
   const years = points.map((p) => p.year), yh = hasYears(years) ? YEAR_H : 0;
-  const H = 170 + yh, bottom = 22, top = 24 + yh;
+  const H = 170 + yh, bottom = 34, top = 24 + yh;
   const n = points.length || 1;
   const step = W / n;
   const vals = points.map((p) => p.v);
@@ -599,10 +531,12 @@ function linesSvg(points, keys, W, { dec = 3, colorOf = null } = {}) {
   keys.forEach((k, ki) => {
     const color = colorOf ? colorOf(k) : LINE_COLORS[ki % LINE_COLORS.length];
     const idx = points.map((p, i) => (p.key === k ? i : -1)).filter((i) => i >= 0);
-    if (idx.length > 1) out += `<polyline points="${idx.map((i) => `${x(i)},${y(points[i].v)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-    idx.forEach((i) => {
-      out += `<circle cx="${x(i)}" cy="${y(points[i].v)}" r="4" fill="${color}" stroke="var(--bg)" stroke-width="1.5"/>`;
-      out += `<text x="${x(i)}" y="${y(points[i].v) - 9}" class="cv">${U.num(points[i].v, dec)}</text>`;
+    if (idx.length > 1) out += `<polyline points="${idx.map((i) => `${x(i)},${y(points[i].v)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    idx.forEach((i, j) => {
+      // num ponto baixo o valor fica por baixo, para a linha não lhe passar por cima
+      const v = points[i].v, a = points[idx[j - 1]]?.v ?? v, z = points[idx[j + 1]]?.v ?? v, below = (a > v || z > v) && a >= v && z >= v;
+      out += `<circle cx="${x(i)}" cy="${y(points[i].v)}" r="5" fill="${color}"/>`;
+      out += `<text x="${x(i)}" y="${y(v) + (below ? 19 : -11)}" class="cv">${U.num(points[i].v, dec)}</text>`;
     });
   });
   points.forEach((p, i) => { out += `<text x="${x(i)}" y="${H - 6}" class="cl">${U.esc(p.label)}</text>`; });
@@ -717,21 +651,24 @@ function kmSvg(data, W) {
   let out = `${yh ? yearMarks(years, step, H - bottom) : ''}<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="var(--lamp)" stop-opacity="0.28"/><stop offset="1" stop-color="var(--lamp)" stop-opacity="0"/></linearGradient></defs>
     <path d="${area}" fill="url(#${gid})"/>
-    <path d="${lastPartial ? path.slice(0, path.lastIndexOf(' C')) : path}" fill="none" stroke="var(--lamp)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    ${tail ? `<path d="${tail}" fill="none" stroke="var(--lamp)" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round" opacity="0.7"/>` : ''}`;
+    <path d="${lastPartial ? path.slice(0, path.lastIndexOf(' C')) : path}" fill="none" stroke="var(--lamp)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    ${tail ? `<path d="${tail}" fill="none" stroke="var(--lamp)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round" opacity="0.7"/>` : ''}`;
   data.forEach((d, i) => {
     const top1 = i === best;
-    out += `<circle cx="${x(i)}" cy="${y(d.km)}" r="${top1 ? 5.5 : 3.5}" fill="${top1 ? 'var(--lamp)' : 'var(--bg)'}" stroke="var(--lamp)" stroke-width="2"/>`;
-    out += `<text x="${x(i)}" y="${y(d.km) - 10}" class="cv${top1 ? ' best' : ''}">${d.km >= 1000 ? U.num(d.km / 1000, 1) + 'k' : U.num(d.km, 0)}</text>`;
+    out += `<circle cx="${x(i)}" cy="${y(d.km)}" r="${top1 ? 6 : 4}" fill="var(--lamp)" stroke="var(--lamp)" stroke-width="2"/>`;
+    // a descer ou a subir, o valor desvia-se da linha
+    const a = data[i - 1]?.km ?? d.km, z = data[i + 1]?.km ?? d.km, dx = a > d.km && z < d.km ? 15 : a < d.km && z > d.km ? -13 : 0;
+    out += `<text x="${x(i) + dx}" y="${y(d.km) - 11}" class="cv${top1 ? ' best' : ''}">${d.km >= 1000 ? U.num(d.km / 1000, 1) + 'k' : U.num(d.km, 0)}</text>`;
     const now = lastPartial && i === data.length - 1;
-    out += `<text x="${x(i)}" y="${H - 6}" class="cl">${now ? 'até agora' : U.monthShort(d.key) + (i === 0 && !yh ? ' ' + d.key.slice(2, 4) : '')}</text>`;
+    out += `<text x="${x(i)}" y="${H - 6}" class="cl">${now ? 'agora' : U.monthShort(d.key) + (i === 0 && !yh ? ' ' + d.key.slice(2, 4) : '')}</text>`;
   });
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart">${out}</svg>`;
 }
 
 function kmCard(c) {
+  const upd = `<button class="btn small" data-action="odo" data-id="${c.id}">${icon('gauge')}Atualizar km</button>`;
   const data = kmByMonth(c);
-  if (data.length < 2) return '';
+  if (data.length < 2) return `${sec('Quilómetros')}<p>${currentKm(c) ? `Vais em ${U.km(currentKm(c))}. ` : ''}Com registos de dois meses aparece aqui o gráfico de cada mês.</p>${upd}`;
   // (as leituras de km também contam: atualizar no fim do mês deixa esse mês exato)
   const full = data.filter((d) => !d.partial);
   const ref = full.length ? full : data;
@@ -739,16 +676,17 @@ function kmCard(c) {
   const avg = ref.reduce((a, d) => a + d.km, 0) / ref.length;
   const y = String(new Date().getFullYear());
   const thisYear = data.filter((d) => d.key.startsWith(y)).reduce((a, d) => a + d.km, 0);
-  return `<div class="card chart-card km-card" style="--tint:var(--lamp)"><h4>Quilómetros por mês<span class="legend">km</span></h4>
+  return `${sec('Quilómetros por mês')}
     ${chartSlot((W) => kmSvg(data, W), data.length)}
-    <div class="km-sum">
-      <div><small>Mês com mais km</small><b class="cap">${U.monthLabel(best.key)}</b><em>${U.km(best.km)}</em></div>
-      <div><small>Média por mês</small><b>${U.km(Math.round(avg))}</b></div>
-      <div><small>Em ${y}</small><b>${U.km(thisYear)}</b></div>
-    </div>
-    <button class="btn small km-upd" data-action="odo" data-id="${c.id}">${icon('gauge')}Atualizar km</button>
-  </div>`;
+    <div class="tri km-sum">
+      ${cell('Média', U.km(Math.round(avg)))}${cell(`Em ${y}`, U.km(thisYear))}${cell(`Melhor, ${U.monthShort(best.key)}`, U.km(best.km))}
+    </div>${upd}`;
 }
+
+// Aviso ou convite dentro do painel
+const notice = (action, title, text, extra = '', close = '') => `<div class="notice"><button class="item" data-action="${action}" ${extra}>
+    <span class="item-main"><b>${title}</b><small class="wrap">${text}</small></span>${close ? '' : icon('chevronRight', 'sm muted')}</button>
+    ${close ? `<button class="x" data-action="${close}" ${extra} aria-label="Fechar">${icon('close', 'sm')}</button>` : ''}</div>`;
 
 function backupBanner() {
   if (loggedIn()) return '';
@@ -756,11 +694,7 @@ function backupBanner() {
   const last = S.settings.lastBackup;
   const old = !last || (Date.now() - new Date(last).getTime()) / 86400000 > 30;
   if (!hasData || !old) return '';
-  return `<button class="card banner" data-action="goto" data-tab="profile">
-    ${menuTile('share')}
-    <span><b>Protege os teus dados</b><small>Cria conta ou exporta uma cópia de segurança.</small></span>
-    ${icon('chevronRight', 'sm muted')}
-  </button>`;
+  return notice('goto', 'Protege os teus dados', 'Cria conta ou exporta uma cópia de segurança.', 'data-tab="profile"');
 }
 
 // Instalação no ecrã principal (iPhone/iPad e Android)
@@ -775,11 +709,7 @@ window.addEventListener('appinstalled', () => { installPrompt = null; render(); 
 function installBanner() {
   if (U.isStandalone()) return '';
   if (!U.isIOS() && !U.isAndroid() && !installPrompt) return '';
-  return `<button class="card banner" data-action="install">
-    ${menuTile('phone')}
-    <span><b>Instala a Vitas</b><small>Adiciona ao ecrã principal para a usares como uma app.</small></span>
-    ${icon('chevronRight', 'sm muted')}
-  </button>`;
+  return notice('install', 'Instala a Vitas', 'Adiciona ao ecrã principal para a usares como uma app.');
 }
 
 // ------------------------------------------------------------------
@@ -792,15 +722,15 @@ function authFields(login) {
     </div>` +
     group(
       row('Email', `<input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="nome@email.com">`) +
-      row('Password', `<input type="password" name="password" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="${login ? 'A tua password' : 'Aa, 1 e símbolo, 8+ caracteres'}">`)
+      row('Password', `<input type="password" name="password" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="${login ? 'A tua password' : '8+ com Aa, 1 e símbolo'}">`)
     );
 }
 
 function viewAuth() {
   const login = ui.authMode === 'login';
-  return `<div class="welcome auth">
-    <p class="welcome-text">Regista os abastecimentos, as manutenções e os prazos do teu carro. Com conta, os dados ficam guardados e nunca se perdem.</p>
-    <form class="card auth-card" id="authForm" novalidate>
+  return `<div class="welcome">
+    <p class="lead">Regista os abastecimentos, as manutenções e os prazos do teu carro. Com conta, os dados ficam guardados e nunca se perdem.</p>
+    <form id="authForm" novalidate>
       ${authFields(login)}
       <button type="submit" class="btn primary wide">${login ? 'Entrar' : 'Criar conta'}</button>
       ${login ? `<button type="button" class="btn ghost wide" data-forgot>Esqueci-me da password</button>` : ''}
@@ -811,14 +741,13 @@ function viewAuth() {
 }
 
 function viewLoading() {
-  return `<div class="welcome"><div class="spinner"></div><p class="welcome-text">A carregar os teus dados…</p></div>`;
+  return `<div class="welcome"><div class="spinner"></div><p class="lead">A carregar os teus dados…</p></div>`;
 }
 
 function viewFirstCar() {
   return `<div class="welcome">
-    <img src="icons/icon-192.png" alt="" class="welcome-img">
-    <h2 class="welcome-h">Vamos começar</h2>
-    <p class="welcome-text">Adiciona o teu carro para começares a registar consumos, manutenções e prazos.</p>
+    <h2>Qual é o teu carro?</h2>
+    <p class="lead">Diz a marca e o modelo, e escolhe uma foto. A Vitas recorta o carro e põe-no aqui.</p>
     <button class="btn primary wide" data-action="add-car">${icon('plus')}Adicionar carro</button>
     ${loggedIn()
       ? `<p class="foot">Sessão iniciada como ${U.esc(sync.state.user.email)}<br><button class="btn ghost small" data-action="logout">Terminar sessão</button></p>`
@@ -830,68 +759,73 @@ function viewFirstCar() {
 // ------------------------------------------------------------------
 // Separador: Carro
 // ------------------------------------------------------------------
-// Imagem do carro: a foto da pessoa, ou um convite para escolher uma
-function carStage(c) {
-  const p = safePhoto(c.photo);
-  if (p) return `<div class="stage is-photo"><button class="stage-photo" data-action="car-photo" data-id="${c.id}" aria-label="Mudar foto do carro"><img src="${p}" alt=""></button>
-      <button class="cam" data-action="car-photo" data-id="${c.id}" aria-label="Mudar foto do carro">${icon('camera')}</button></div>`;
-  return `<button class="stage is-empty card" data-action="car-photo" data-id="${c.id}">${icon('car')}<b>Põe o teu carro aqui</b><small>Toca para escolher uma foto</small></button>`;
-}
-
-// ---------- Mostrador do consumo ----------
+// ---------- Escala do consumo ----------
 // Verde, amarelo e vermelho usam os mesmos limites da avaliação do consumo
 // (consRating): até +12% do esperado é normal, até +30% um pouco alto.
 function consScale(c, elec) {
   const e = expectedCons(c, elec);
   return { lo: Math.floor(e * 0.6), hi: Math.ceil(e * 1.6), good: e * 1.12, warn: e * 1.3 };
 }
-function gaugeSvg(c, st, elec, { r, w, from, to, knob, ends = false }) {
-  const sc = consScale(c, elec);
-  const pad = w / 2 + knob + 3;
-  const cx = r + pad, cy = r + pad;
-  const pt = (a, q = r) => [cx + q * Math.cos((a * Math.PI) / 180), cy + q * Math.sin((a * Math.PI) / 180)].map((v) => v.toFixed(1)).join(' ');
-  const ang = (v) => from + (to - from) * Math.max(0, Math.min(1, (v - sc.lo) / (sc.hi - sc.lo)));
-  const arc = (a, b, color) => `<path d="M${pt(a)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${pt(b)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
-  const gap = ((w * 0.62) / r) * (180 / Math.PI);
-  const known = st.avg != null;
-  const rated = known && !st.estimated;
-  const body = rated
-    ? arc(from, ang(sc.good) - gap, 'var(--good)') + arc(ang(sc.good) + gap, ang(sc.warn) - gap, 'var(--warn)') + arc(ang(sc.warn) + gap, to, 'var(--bad)')
-    : arc(from, to, 'rgba(255,255,255,.2)');
-  const dot = known ? `<g class="needle" style="--turn:${(from - ang(st.avg)).toFixed(1)}deg;transform-origin:${cx}px ${cy}px"><circle cx="${pt(ang(st.avg)).split(' ')[0]}" cy="${pt(ang(st.avg)).split(' ')[1]}" r="${knob}" fill="#fff" stroke="var(--ink)" stroke-width="${Math.max(3, knob / 3)}"/></g>` : '';
-  const low = cy + r * Math.sin((from * Math.PI) / 180);
-  const H = low + pad + (ends ? 18 : 0);
-  const lab = (a, t) => `<text x="${pt(a).split(' ')[0]}" y="${(low + w / 2 + 20).toFixed(1)}" class="gl">${t}</text>`;
-  return `<svg class="gauge" viewBox="0 0 ${(2 * cx).toFixed(1)} ${H.toFixed(1)}" aria-hidden="true">${body}${dot}${ends && rated ? lab(from, sc.lo) + lab(to, sc.hi) : ''}</svg>`;
+// Barra verde, amarela e vermelha com o ponto no consumo do carro
+function consScaleBar(c, avg, elec) {
+  const sc = consScale(c, elec), pc = (v) => Math.max(0, Math.min(100, ((v - sc.lo) / (sc.hi - sc.lo)) * 100));
+  const g = pc(sc.good), w = pc(sc.warn), u = elec ? 'kWh' : 'L';
+  return `<div class="scale" role="img" aria-label="${U.num(avg, 1)} ${u} aos 100, numa escala de ${sc.lo} a ${sc.hi}"><i style="flex:${g};background:var(--goodf)"></i><i style="flex:${w - g};background:var(--amber)"></i><i style="flex:${100 - w};background:var(--badf)"></i><u style="left:${pc(avg).toFixed(1)}%"></u></div>
+    <div class="ends"><span>${sc.lo} ${u}</span><span>${sc.hi} ${u}</span></div>`;
 }
 // Cor de um valor face à média do próprio carro
-const vsAvg = (v, avg) => (v <= avg * 1.03 ? 'var(--good)' : v <= avg * 1.1 ? 'var(--warn)' : 'var(--bad)');
+const vsAvg = (v, avg) => (v <= avg * 1.03 ? 'var(--goodf)' : v <= avg * 1.1 ? 'var(--amber)' : 'var(--badf)');
 
-function consTile(c, stF, stE) {
-  const go = 'data-action="goto" data-tab="fuel"';
-  if (usesFuel(c) && usesElec(c)) {
-    const line = (st, u, col) => `<span class="cons-line" style="--c:${col}"><b>${st.avg == null ? '—' : (st.estimated ? '≈ ' : '') + U.num(st.avg, 1)}</b>${u}</span>`;
-    return `<button class="card stat tap" ${go}><small>Consumo médio</small>${line(stF, 'L/100 km', 'var(--fuel)')}${line(stE, 'kWh/100 km', 'var(--elec)')}</button>`;
-  }
-  const elec = usesElec(c);
-  const st = elec ? stE : stF;
-  let txt = 'Consumo médio', cls = '';
-  if (st.avg != null && st.estimated) txt = 'Estimativa';
-  else if (st.avg != null) {
-    const sc = consScale(c, elec), e = expectedCons(c, elec);
-    [txt, cls] = st.avg <= e * 0.9 ? ['Bom consumo', 'good'] : st.avg <= sc.good ? ['Consumo normal', 'good'] : st.avg <= sc.warn ? ['Um pouco alto', 'warn'] : ['Consumo alto', 'bad'];
-  }
-  return `<button class="card stat tap cons-tile" style="--tint:var(--${cls || 'fuel'})" ${go} aria-label="Consumo médio: ${st.avg == null ? 'ainda sem valor' : `${U.num(st.avg, 1)} ${elec ? 'kWh' : 'L'} aos 100, ${txt.toLowerCase()}`}">
-      <span class="dial">${gaugeSvg(c, st, elec, { r: 48, w: 8, from: 150, to: 390, knob: 8 })}<span><b>${st.avg == null ? '—' : (st.estimated ? '<i>≈</i>' : '') + U.num(st.avg, 1)}</b><small>${elec ? 'kWh' : 'L'}/100 km</small></span></span>
-      <em class="${cls}">${txt}</em></button>`;
+// Como está o consumo: [texto, cor]
+function consState(c, avg, elec) {
+  const r = avg / expectedCons(c, elec);
+  return r <= 0.9 ? ['Bom consumo', 'good'] : r <= 1.12 ? ['Consumo normal', 'good'] : r <= 1.3 ? ['Consumo um pouco alto', 'warn'] : ['Consumo alto', 'bad'];
 }
-// O prazo mais próximo, na cor do estado
-function nextRemTile(c) {
-  const r = activeReminders().filter((x) => x.carId === c.id).sort((a, b) => effDate(a).localeCompare(effDate(b)))[0];
-  if (!r) return `<button class="card stat tap" data-action="goto" data-tab="rem"><small>Prazos<i>${icon('bell')}</i></small><b>—</b><em>Sem lembretes</em></button>`;
+function consCell(c, stF, stE) {
+  const one = (st, elec) => (st.avg == null ? '' : `${st.estimated ? '≈ ' : ''}${U.num(st.avg, 1)} ${elec ? 'kWh' : 'L'}`);
+  if (isPHEV(c)) return cell('Consumo', [one(stF, false), one(stE, true)].filter(Boolean).join('<br>') || '—', 'two');
+  const elec = isEV(c), st = elec ? stE : stF;
+  return cell('Consumo', one(st, elec) || '—', st.avg != null && !st.estimated ? consState(c, st.avg, elec)[1] : '');
+}
+
+// ---------- Prazos ----------
+// Como se diz cada prazo no meio de uma frase
+const REM_SAY = { inspecao: ['a inspeção', 'na inspeção'], iuc: ['o IUC', 'no IUC'], seguro: ['o seguro', 'no seguro'], revisao: ['a revisão', 'na revisão'], oleo: ['a mudança de óleo', 'na mudança de óleo'], pneus: ['os pneus', 'nos pneus'], pressao: ['ver a pressão dos pneus', 'na pressão dos pneus'], correia: ['a correia', 'na correia'] };
+// O número que interessa num lembrete: dias ou quilómetros, o que vier primeiro
+function remCount(r) {
+  const mode = remMode(r), left = r.dueKm ? kmLeft(r) : null, n = r.dueDate ? U.daysUntil(r.dueDate) : null;
+  const est = mode === 'both' ? kmEstimate(r) : null;
+  const byKm = mode === 'km' || (mode === 'both' && (left <= 0 || (n >= 0 && est && est < r.dueDate)));
+  const v = byKm ? left : n;
+  return { byKm, late: v < 0, v: Math.abs(v), unit: byKm ? 'km' : Math.abs(v) === 1 ? 'dia' : 'dias' };
+}
+// O texto por baixo do título, a explicar o número gigante
+function remSay(r) {
+  const k = remCount(r), say = !r.title || r.auto ? REM_SAY[r.type] : null;
+  const u = k.byKm ? 'Quilómetros' : k.v === 1 ? 'Dia' : 'Dias';
+  if (k.late) return say ? `${u} de atraso ${say[1]}` : `${u} de atraso: ${remTitle(r)}`;
+  return say ? `${u} até ${say[0].replace(/^a /, 'à ').replace(/^o /, 'ao ').replace(/^os /, 'aos ')}` : `${u} até: ${remTitle(r)}`;
+}
+function remHead(r) {
+  const k = remCount(r), t = U.esc(remTitle(r));
+  if (k.late) return `${t} em atraso`;
+  if (!k.byKm && k.v === 0) return `${t}: é hoje`;
+  return `${t} daqui a ${k.byKm ? U.km(k.v) : `${k.v} ${k.unit}`}`;
+}
+// A linha por baixo: a data ou os km, e há quanto tempo passou
+function remSub(r) {
+  const k = remCount(r);
+  if (!k.late) return remStatus(r).sub;
+  return k.byKm ? `Passou ${U.km(k.v)} dos ${U.km(r.dueKm)}` : `Passou há ${k.v} ${k.unit}, a ${U.dateShort(r.dueDate)}`;
+}
+const remsOf = (c) => activeReminders().filter((x) => x.carId === c.id).sort((a, b) => effDate(a).localeCompare(effDate(b)));
+// O prazo mais próximo, no topo do painel, com o botão para o dar como feito
+function nextRem(c) {
+  const r = remsOf(c)[0];
+  if (!r) return `<div class="act"><button data-action="goto" data-tab="rem"><h2>Sem prazos marcados</h2><p>Inspeção, IUC, seguro ou revisão.</p></button><button class="btn go" data-action="add-rem">Marcar</button></div>`;
   const st = remStatus(r);
-  const t = REM_TYPES[r.type] || REM_TYPES.outro;
-  return `<button class="card stat tap solid ${st.cls}" data-action="edit-rem" data-id="${r.id}"><small>${U.esc(remTitle(r))}<i>${icon(t.icon)}</i></small><b>${st.pill.replace(/^Falta(m)? /, '')}</b><em>${st.sub}</em></button>`;
+  return `<div class="act"><button data-action="edit-rem" data-id="${r.id}"><h2>${remHead(r)}</h2><p>${remSub(r)}</p></button>
+    ${st.cls === 'green' ? '' : `<button class="btn go ${st.cls}" data-action="done-rem" data-id="${r.id}">Feito</button>`}</div>`;
 }
 // De que é feito o custo do carro
 function costParts(c) {
@@ -961,58 +895,67 @@ function viewCar(c) {
   const insDate = insR?.dueDate || c.insuranceDate;
   const hasIns = c.insurer || c.policy || insDate || c.insuranceCost != null;
   const insurance = hasIns
-    ? `<div class="card kvs"><h4>Seguro</h4>
+    ? `${sec('Seguro')}<div class="kvs">
         ${kv('Seguradora', U.esc(c.insurer))}
         ${kv('N.º de apólice', c.policy ? `<span class="mono">${U.esc(c.policy)}</span>` : '')}
         ${kv('Próximo pagamento', insDate ? U.dateLong(insDate) : '')}
-        ${kv('Pagamento', [INS_PAY[c.insurancePay], c.insuranceCost != null ? U.eur(c.insuranceCost) : ''].filter(Boolean).join(' · '))}
+        ${kv('Pagamento', [INS_PAY[c.insurancePay], c.insuranceCost != null ? U.eur(c.insuranceCost) : ''].filter(Boolean).join(', '))}
       </div>`
     : ''; // sem dados: o seguro já aparece nos Prazos, com o botão Definir
 
   const lastFuel = [...fuel].sort(byDateDesc)[0];
   const lastMaint = [...maint].sort(byDateDesc)[0];
-  const activity = (lastFuel || lastMaint) ? `<h4 class="section">Última atividade</h4>
-    <div class="card list">
+  const activity = (lastFuel || lastMaint) ? `${sec('Última atividade')}
+    <div class="list">
       ${lastFuel ? energyRow(lastFuel, lastFuel.kind === 'elec' ? stE : stF) : ''}
       ${lastMaint ? `<button class="item" data-action="edit-maint" data-id="${lastMaint.id}">${tile((MAINT_CATS[lastMaint.category] || MAINT_CATS.outro).icon, (MAINT_CATS[lastMaint.category] || MAINT_CATS.outro).color)}
         <span class="item-main"><b>${U.esc(lastMaint.desc || MAINT_CATS[lastMaint.category]?.label || 'Manutenção')}</b><small>${U.dateShort(lastMaint.date)}</small></span>
         <span class="item-side"><b>${U.eur(lastMaint.cost)}</b></span></button>` : ''}
     </div>` : '';
 
-  const a = `${newsBanner()}${recapBanner()}${installBanner()}${backupBanner()}
-    <div class="car-top">
-      <div class="car-left">
-        <div class="car-id"><span>${U.esc([c.version, c.year].filter(Boolean).join(', '))}</span>${plate(c.plate, c.firstReg)}</div>
-        ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
-        ${safePhoto(c.photo) && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
-        ${carStage(c)}
-        ${heroFacts(c)}
-      </div>
-      <div class="car-right">
-        <div class="grid tiles">
-          ${consTile(c, stF, stE)}
-          ${nextRemTile(c)}
-          <button class="card stat tap" style="--tint:var(--lamp)" data-action="odo" data-id="${c.id}"><small>Quilómetros<i class="km">${icon('gauge')}</i></small><b>${kmNow ? U.km(kmNow) : '—'}</b><em class="km">Atualizar</em></button>
-          <div class="card stat" style="--tint:var(--fuel)"><small>Gastos<i style="--c:var(--fuel)">${icon('euro')}</i></small><b>${U.eur(fuelT + maintT)}</b><em>${perKm == null ? 'Sem custo por km ainda' : `${U.num(perKm, 2)} € por km`}</em>${splitBar(costParts(c))}</div>
-        </div>
-        ${monthlyCard(c, ['fuel', 'elec', 'maint', 'exp'], 'Quanto o carro custa por mês')}
-      </div>
+  const month = U.todayISO().slice(0, 7), inMonth = (arr, k) => sum(arr.filter((x) => x.date.startsWith(month)), k);
+  const monthT = inMonth(fuel, 'total') + inMonth(maint, 'cost') + inMonth(expOf(c.id), 'amount');
+  const parts = costParts(c);
+  const photo = safePhoto(c.photo);
+
+  return `${photoPrompt(c) || nextRem(c)}
+    <div class="tri">
+      ${consCell(c, stF, stE)}
+      ${cell('Este mês', U.eur(monthT))}
+      ${cell('Por km', perKm == null ? '—' : `${U.num(perKm, 2)} €`)}
     </div>
+    <i class="pk"></i>
+    ${photoPrompt(c) ? `<div class="gap">${nextRem(c)}</div>` : ''}
+    ${newsBanner()}${recapBanner()}${installBanner()}${backupBanner()}
+    <div class="car-id">${plate(c.plate, c.firstReg)}<span>${U.esc([c.version, c.year].filter(Boolean).join(', '))}</span></div>
+    ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
+    ${photo && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
+    ${heroFacts(c)}
     ${kmCard(c)}
-    <h4 class="section">Prazos</h4>
-    <div class="card list">${deadlines}</div>
+    ${monthlyCard(c, ['fuel', 'elec', 'maint', 'exp'], 'Quanto o carro custa por mês')}
+    ${parts.length ? `<div class="total"><span>Total gasto até hoje</span><b>${U.eur(fuelT + maintT)}</b></div>${splitBar(parts)}` : ''}
+    ${sec('Prazos')}
+    <div class="list">${deadlines}</div>
     ${shareRow(c)}
-    <div class="card list"><button class="item" data-action="report" data-id="${c.id}">${menuTile('print')}
-      <span class="item-main"><b>Relatório para venda</b><small class="wrap">PDF com o histórico do carro, para mostrar a quem o compra.</small></span>${icon('chevronRight', 'sm muted')}</button></div>`;
-
-  const b = `<h4 class="section first">Detalhes</h4>
-    <div class="card kvs">${details || '<p class="muted small">Ainda sem detalhes.</p>'}
-      <button class="btn small ghost" data-action="edit-car" data-id="${c.id}">Editar detalhes</button>
-    </div>
+    ${sec('Detalhes')}
+    <div class="kvs">${details || '<p>Ainda sem detalhes.</p>'}</div>
+    <button class="btn small" data-action="edit-car" data-id="${c.id}">Editar detalhes</button>
     ${insurance}
-    ${activity}`;
+    ${activity}
+    ${sec('Mais')}
+    <div class="list"><button class="item" data-action="car-photo" data-id="${c.id}">${menuTile('camera')}
+      <span class="item-main"><b>Foto do carro</b><small class="wrap">${!photo ? 'Ainda sem foto' : c.cut ? 'Recortada. Muda a foto ou marca os faróis' : 'Muda a foto ou recorta o carro'}</small></span>${icon('chevronRight', 'sm muted')}</button>
+    <button class="item" data-action="report" data-id="${c.id}">${menuTile('print')}
+      <span class="item-main"><b>Relatório para venda</b><small class="wrap">PDF com o histórico do carro, para mostrar a quem o compra.</small></span>${icon('chevronRight', 'sm muted')}</button></div>`;
+}
 
-  return split(a, b);
+// Sem foto, ou com a foto por recortar: o topo do painel convida a tratar disso
+function photoPrompt(c) {
+  if (isMemberCar(c)) return '';
+  if (!safePhoto(c.photo)) return `<div class="act"><button data-action="car-photo" data-id="${c.id}"><h2>Põe aqui o teu carro</h2><p>Escolhe uma foto e a Vitas recorta-o.</p></button><button class="btn go" data-action="car-photo" data-id="${c.id}">Escolher</button></div>`;
+  if (c.cut || S.settings.keepPhoto?.includes(c.id)) return '';
+  return `<div class="act"><button data-action="cut-car" data-id="${c.id}"><h2>Recorta o teu carro</h2><p>A foto que já tens chega.</p></button>
+    <button class="btn ghost" data-action="keep-photo" data-id="${c.id}">Agora não</button><button class="btn go" data-action="cut-car" data-id="${c.id}">Recortar</button></div>`;
 }
 
 // ------------------------------------------------------------------
@@ -1033,12 +976,12 @@ function stationsCard(list) {
   const allL = sum(rows, 'liters'), allT = sum(rows, 'total');
   const avg = allT / allL;
   rows.sort((a, b) => b.n - a.n || b.total - a.total);
-  return `<div class="card stations" style="--tint:var(--other)"><h4>Postos <span>preço médio</span></h4>
+  return `${sec('Postos', 'preço médio')}<div class="stations">
     ${rows.slice(0, 6).map((x) => {
       const p = x.total / x.liters;
       const d = p - avg;
       const cls = Math.abs(d) < 0.005 ? 'gray' : d < 0 ? 'green' : 'red';
-      return `<div class="st-row"><span><b>${U.esc(x.name)}</b><small>${x.n} ${x.n === 1 ? 'vez' : 'vezes'} · ${U.eur(x.total)}</small></span>
+      return `<div class="st-row"><span><b>${U.esc(x.name)}</b><small>${x.n} ${x.n === 1 ? 'vez' : 'vezes'}, ${U.eur(x.total)}</small></span>
         <span class="st-side"><b>${U.num(p, 3)} €/L</b><em class="pill ${cls}">${d >= 0 ? '+' : '−'}${U.num(Math.abs(d), 3)}</em></span></div>`;
     }).join('')}
     <p class="hint wide">Comparado com o teu preço médio (${U.num(avg, 3)} €/L). Verde = mais barato.</p>
@@ -1063,11 +1006,8 @@ function forecastCard(c) {
   const leftM = dim - now.getDate();
   const spentY = sum(items.filter((x) => x.d.startsWith(String(y))), 'v');
   const leftY = (new Date(y, 11, 31) - now) / 86400000;
-  return `<div class="card forecast" style="--tint:#E2B25E"><h4>Previsão <span>ao ritmo dos últimos meses</span></h4>
-    <div class="fc"><div><small>Combustível este mês</small><b>≈ ${U.eur(spentM + perDay * leftM)}</b></div>
-    <div><small>Por mês</small><b>≈ ${U.eur(perDay * 30.4)}</b></div>
-    <div><small>Carro em ${y}</small><b>≈ ${U.eur(spentY + perDay * leftY)}</b></div></div>
-  </div>`;
+  return `${sec('Previsão', `${isEV(c) ? 'eletricidade' : 'combustível'}, ao ritmo atual`)}
+    <div class="tri">${cell('Este mês', `≈ ${U.eur(spentM + perDay * leftM)}`)}${cell('Por mês', `≈ ${U.eur(perDay * 30.4)}`)}${cell(`Tudo, em ${y}`, `≈ ${U.eur(spentY + perDay * leftY)}`)}</div>`;
 }
 
 // Gastos por mês, em barras empilhadas. kinds: que tipos de gasto entram.
@@ -1099,10 +1039,8 @@ function monthlyCard(c, kinds, title) {
     parts: used.map((x) => ({ v: sumMonth(x.arr, k, x.f), color: x.color }))
   }));
   const legend = used.length > 1 ? used.map((x) => `<i style="background:${x.color}"></i>${x.label}`).join(' ') : '';
-  return `<div class="card chart-card" style="--tint:var(--${kinds.includes('fuel') || kinds.includes('elec') ? (usesFuel(c) ? 'fuel' : 'elec') : 'maint'})"><h4>${title}
-    <span class="legend">${legend}</span></h4>
-    ${chartSlot((W) => barsSvg(monthly, W, { fmt: (v) => U.num(v, 0) }), monthly.length)}
-  </div>`;
+  return `${sec(title)}${legend ? `<p class="legend">${legend}</p>` : ''}
+    ${chartSlot((W) => barsSvg(monthly, W, { fmt: (v) => U.num(v, 0) }), monthly.length)}`;
 }
 
 // É um bom consumo? Compara com o que é normal para um carro assim
@@ -1122,26 +1060,20 @@ function expectedCons(c, elec) {
   return e;
 }
 function consRating(c, avg, elec) {
-  if (!avg) return '';
-  const exp = expectedCons(c, elec);
-  const r = avg / exp;
-  const [txt, cls] = r <= 0.9 ? ['Bom consumo', 'green'] : r <= 1.12 ? ['Consumo normal', 'green'] : r <= 1.3 ? ['Um pouco alto', 'orange'] : ['Consumo alto', 'red'];
   const what = elec ? 'para um elétrico' : `para ${/gasóleo/i.test(c.fuel || '') ? 'um gasóleo' : /gpl/i.test(c.fuel || '') ? 'um GPL' : 'um gasolina'}${+c.cc ? ' ' + U.num(c.cc / 1000, 1) : ''}${+c.year ? ' de ' + c.year : ''}`;
-  return `<div class="cons-rate"><em class="pill ${cls}">${txt}</em><small>Normal ${what}: ≈ ${U.num(exp, 1)}</small></div>`;
+  return { txt: consState(c, avg, elec)[0], sub: `O normal ${what} é cerca de ${U.num(expectedCons(c, elec), 1)}` };
 }
 
 function viewFuel(c) {
-  const modes = [];
-  if (usesFuel(c)) modes.push('fuel');
-  if (usesElec(c)) modes.push('elec');
-  const mode = modes.includes(ui.energy) ? ui.energy : modes[0];
+  const modes = isPHEV(c) ? ['fuel', 'elec'] : [fuelMode(c)];
+  const mode = fuelMode(c);
   const all = fuelOf(c.id);
   if (!all.length) {
     if (isEV(c))
-      return backupBanner() + emptyState('bolt', 'Ainda sem carregamentos',
+      return emptyState('bolt', 'Ainda sem carregamentos',
         'Toca em + para registar o primeiro. Com a percentagem da bateria (de X% a Y%) o consumo fica mais exato.',
         'add-charge', 'Registar carregamento');
-    return backupBanner() + emptyState('fuel', 'Ainda sem abastecimentos',
+    return emptyState('fuel', 'Ainda sem abastecimentos',
       'Toca em + para registar o primeiro. Sempre que encheres até cima, ativa “Atestei”: é assim que o consumo fica certo.',
       'add-fuel', 'Registar abastecimento');
   }
@@ -1168,47 +1100,50 @@ function viewFuel(c) {
   // Lista: todos os registos do carro (abastecimentos e carregamentos)
   const groups = {};
   [...all].sort(byDateDesc).forEach((f) => (groups[f.date.slice(0, 7)] ||= []).push(f));
-  const rows = Object.entries(groups).map(([k, items], gi) => `
-    <h4 class="section ${gi === 0 ? 'first' : ''}">${U.monthLabel(k)}<span>${U.eur(sum(items, 'total'))}</span></h4>
-    <div class="card list">${items.map((f) => energyRow(f, f.kind === 'elec' ? elecSt : fuelSt)).join('')}</div>`).join('');
+  const rows = Object.entries(groups).map(([k, items]) => `
+    <h4>${U.monthLabel(k)}<span>${U.eur(sum(items, 'total'))}</span></h4>
+    <div class="list">${items.map((f) => energyRow(f, f.kind === 'elec' ? elecSt : fuelSt)).join('')}</div>`).join('');
 
   const hint = st.avg == null && st.waitFull && !elec
-    ? `<p class="hint">Primeiro atesto feito a ${U.dateShort(st.waitFull)}. O consumo real aparece no próximo atesto (enche até o bocal disparar e marca “Atestei”).</p>`
+    ? `<p>Primeiro atesto feito a ${U.dateShort(st.waitFull)}. O consumo real aparece no próximo atesto (enche até o bocal disparar e marca “Atestei”).</p>`
     : st.avg == null
-    ? `<p class="hint">${elec ? 'Regista mais um carregamento para ver o consumo.' : 'Regista mais um abastecimento para ver o consumo.'}</p>`
-    : st.estimated ? `<p class="hint">Estimativa desde ${U.dateShort(st.estFrom)}. Só é fiável se registaste todos os ${elec ? 'carregamentos' : 'abastecimentos'} desde aí. Fica exata a partir de dois ${elec ? 'carregamentos até ao nível habitual' : 'atestos'}.</p>`
-    : st.method === 'soc' ? '<p class="hint">Calculado pela percentagem da bateria.</p>' : '';
+    ? `<p>${elec ? 'Regista mais um carregamento para ver o consumo.' : 'Regista mais um abastecimento para ver o consumo.'}</p>`
+    : st.estimated ? `<p>Estimativa desde ${U.dateShort(st.estFrom)}. Só é fiável se registaste todos os ${elec ? 'carregamentos' : 'abastecimentos'} desde aí. Fica exata a partir de dois ${elec ? 'carregamentos até ao nível habitual' : 'atestos'}.</p>`
+    : st.method === 'soc' ? '<p>Calculado pela percentagem da bateria.</p>' : '';
 
   const segCtl = modes.length > 1 ? `<div class="seg seg-top">
       <button type="button" data-action="energy" data-mode="fuel" class="${mode === 'fuel' ? 'on' : ''}">${icon('fuel', 'sm')} Combustível</button>
       <button type="button" data-action="energy" data-mode="elec" class="${mode === 'elec' ? 'on' : ''}">${icon('bolt', 'sm')} Eletricidade</button>
     </div>` : '';
 
-  const a = `${backupBanner()}${segCtl}
-  <div class="cons-hero">
-    <div class="dial big">${gaugeSvg(c, st, elec, { r: 146, w: 13, from: 200, to: 340, knob: 13, ends: true })}
-      <span><b>${st.estimated ? '<i>≈</i>' : ''}${U.num(st.avg, 1)}</b><small>${unit}/100 km em média</small></span></div>
-    ${st.estimated ? '' : consRating(c, st.avg, elec)}
-    ${hint}
-    <div class="cons-side">
-      <span style="--c:${st.last && st.avg && !st.estimated ? vsAvg(st.last, st.avg) : color}">${icon('drop')}<b>${U.num(st.last, 1)}</b>último</span>
-      <span style="--c:#E2B25E">${icon('euro')}<b>${U.num(st.avgCost, 2)}</b>aos 100 km</span>
-      ${autonomy ? `<span style="--c:var(--other)">${icon('road')}<b>≈ ${U.num(autonomy, 0)} km</b>autonomia</span>` : ''}
-    </div>
+  const rate = st.avg != null && !st.estimated ? consRating(c, st.avg, elec) : null;
+  const lastCls = st.last && st.avg && !st.estimated ? (st.last <= st.avg * 1.03 ? 'good' : st.last <= st.avg * 1.1 ? 'warn' : 'bad') : '';
+  return `${segCtl}
+  <div class="hero">
+    <h2>${rate ? rate.txt : st.avg == null ? 'Ainda sem consumo' : 'Ainda é uma estimativa'}</h2>
+    ${rate ? `<p>${rate.sub}</p>${consScaleBar(c, st.avg, elec)}` : hint}
   </div>
-  <div class="grid">
-    <div class="card stat" style="--tint:#E2B25E"><small>Este mês<i style="--c:#E2B25E">${icon('calendar')}</i></small><b>${U.eur(monthSpent)}</b></div>
-    <div class="card stat" style="--tint:var(--good)"><small>Total gasto<i style="--c:var(--good)">${icon('euro')}</i></small><b>${U.eur(st.totalSpent)}</b></div>
-    <div class="card stat" style="--tint:${color}"><small>Preço médio<i style="--c:${color}">${icon(elec ? 'bolt' : 'fuel')}</i></small><b>${U.num(st.avgPrice, elec ? 3 : 3)} €/${unit}</b></div>
-    <div class="card stat" style="--tint:var(--other)"><small>${elec ? 'Energia carregada' : 'Km registados'}<i style="--c:var(--other)">${icon(elec ? 'battery' : 'road')}</i></small><b>${elec ? U.num(st.totalLiters, 0) + ' kWh' : U.km(st.distance)}</b></div>
+  <i class="pk"></i>
+  ${rate ? hint : ''}
+  <div class="tri">
+    ${cell('Último', st.last == null ? '—' : `${U.num(st.last, 1)} ${unit}`, lastCls)}
+    ${cell('Aos 100 km', st.avgCost == null ? '—' : `${U.num(st.avgCost, 2)} €`)}
+    ${cell('Autonomia', autonomy ? `≈ ${U.num(autonomy, 0)} km` : '—')}
   </div>
-  ${series.length >= 2 ? `<div class="card chart-card" style="--tint:var(--good)"><h4>Consumo por ${elec ? 'carregamento' : 'atesto'} <span>${unit}/100 km</span></h4>
-    ${chartSlot((W) => barsSvg(series, W, { avg: st.estimated ? null : st.avg }), series.length)}</div>` : ''}
+  <div class="tri">
+    ${cell('Este mês', U.eur(monthSpent))}
+    ${cell('Preço médio', `${U.num(st.avgPrice, 3)} €`)}
+    ${elec ? cell('Carregado', `${U.num(st.totalLiters, 0)} kWh`) : cell('Registados', U.km(st.distance))}
+  </div>
+  <div class="total"><span>Total gasto</span><b>${U.eur(st.totalSpent)}</b></div>
+  ${backupBanner()}
+  ${series.length >= 2 ? `${sec(elec ? 'De carga em carga' : 'De atesto em atesto', `${unit} aos 100 km`)}
+    ${chartSlot((W) => barsSvg(series, W, { avg: st.estimated ? null : st.avg }), series.length)}` : ''}
   ${priceCard(list, elec)}
   ${forecastCard(c)}
   ${elec ? '' : stationsCard(list)}
-  ${monthlyCard(c, ['fuel', 'elec'], `Gasto mensal em ${isEV(c) ? 'eletricidade' : usesElec(c) ? 'combustível e eletricidade' : 'combustível'}`)}`;
-  return split(a, rows);
+  ${monthlyCard(c, ['fuel', 'elec'], `Gasto mensal em ${isEV(c) ? 'eletricidade' : usesElec(c) ? 'combustível e eletricidade' : 'combustível'}`)}
+  ${sec(isEV(c) ? 'Carregamentos' : isPHEV(c) ? 'Abastecimentos e carregamentos' : 'Abastecimentos')}${rows}`;
 }
 
 // Evolução do preço por litro (ou por kWh)
@@ -1246,23 +1181,22 @@ function priceCard(list, elec) {
       return `<p class="chart-note"><i style="background:${colorOf(k)}"></i>${U.esc(k)}: <b>${diff >= 0 ? '+' : '−'}${U.num(Math.abs(diff), 3)} €/L</b> em média face ao ${U.esc(base.toLowerCase())} (${diff >= 0 ? '+' : '−'}${U.num(Math.abs(diff / b) * 100, 0)}%)</p>`;
     }).join('');
   }
-  const unit = `<span>€/${elec ? 'kWh' : 'L'}</span>`;
-  return `<div class="card chart-card" style="--tint:var(--${elec ? 'elec' : 'fuel'})"><h4>Preço ${elec ? 'da eletricidade' : 'do combustível'} ${unit}</h4>
+  return `${sec(`Preço ${elec ? 'da eletricidade' : 'do combustível'}`, `€ por ${elec ? 'kWh' : 'litro'}`)}
     ${chips}
     ${points.length ? chartSlot((W) => linesSvg(points, sel === 'all' ? keys : [sel], W, { colorOf }), points.length, 54) : ''}
-    ${note}</div>`;
+    ${note}`;
 }
 
 // Linha da lista de consumos (abastecimento ou carregamento)
 function energyRow(f, st) {
   const seg = st.seg.get(f.id);
   if (f.kind === 'elec') {
-    const soc = f.socFrom != null && f.socTo != null ? ` · ${U.num(f.socFrom, 0)}% → ${U.num(f.socTo, 0)}%` : '';
+    const soc = f.socFrom != null && f.socTo != null ? `, ${U.num(f.socFrom, 0)}% → ${U.num(f.socTo, 0)}%` : '';
     return `<button class="item" data-action="edit-fuel" data-id="${f.id}">
       ${tile('bolt', 'var(--elec)')}
       <span class="item-main">
         <b>${U.esc(f.station || CHARGE_TYPES[f.chargeType] || 'Carregamento')}</b>
-        <small>${U.dateShort(f.date)} · ${U.km(f.km)}${soc}</small>
+        <small>${U.dateShort(f.date)}, ${U.km(f.km)}${soc}</small>
         <small>${U.num(f.liters, 1)} kWh${f.total ? ` × ${U.num(f.pricePerL, 3)} €/kWh` : ''}</small>
       </span>
       <span class="item-side">
@@ -1275,8 +1209,8 @@ function energyRow(f, st) {
     ${tile('fuel', 'var(--fuel)')}
     <span class="item-main">
       <b>${U.esc(f.station || 'Abastecimento')}</b>
-      <small>${U.dateShort(f.date)} · ${U.km(f.km)}${f.full ? ' · atesto' : ''}${f.missed ? ' · anterior em falta' : ''}</small>
-      <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L${/aditivad/i.test(f.fuelType || '') ? ' · aditivado' : ''}</small>
+      <small>${U.dateShort(f.date)}, ${U.km(f.km)}${f.full ? ', atesto' : ''}${f.missed ? ', anterior em falta' : ''}</small>
+      <small>${U.num(f.liters, 2)} L × ${U.num(f.pricePerL, 3)} €/L${/aditivad/i.test(f.fuelType || '') ? ', aditivado' : ''}</small>
       ${f.discount ? `<small class="disc">−${U.eur(f.discount)} ${f.discWhere === 'cartao' ? 'em cartão' : 'de desconto'}</small>` : ''}
     </span>
     <span class="item-side">
@@ -1313,78 +1247,67 @@ function viewMaint(c) {
   const groups = {};
   const all = [...list, ...exps.map((e) => ({ ...e, isExp: true, cost: e.amount }))];
   all.sort(byDateDesc).forEach((m) => (groups[m.date.slice(0, 4)] ||= []).push(m));
-  const rows = Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0])).map(([y, items], gi) => `
-    <h4 class="section ${gi === 0 ? 'first' : ''}">${y}<span>${U.eur(sum(items, 'cost'))}</span></h4>
-    <div class="card list">${items.map((m) => {
-      if (m.isExp) {
-        const ec = EXP_CATS[m.category] || EXP_CATS.outro;
-        return `<button class="item" data-action="edit-exp" data-id="${m.id}">
-          ${tile(ec.icon, ec.color)}
-          <span class="item-main"><b>${U.esc(m.desc || ec.label)}</b><small>${U.dateShort(m.date)} · ${ec.label}</small></span>
-          <span class="item-side"><b>${U.eur(m.amount)}</b></span>
-        </button>`;
-      }
-      const cat = MAINT_CATS[m.category] || MAINT_CATS.outro;
-      return `<button class="item" data-action="edit-maint" data-id="${m.id}">
-        ${tile(cat.icon, cat.color)}
-        <span class="item-main">
-          <b>${U.esc(m.desc || cat.label)}</b>
-          <small>${U.dateShort(m.date)}${m.km ? ' · ' + U.km(m.km) : ''}${m.shop ? ' · ' + U.esc(m.shop) : ''}${m.invoices?.length ? ` · ${icon('receipt', 'xs')} ${m.invoices.length}` : ''}</small>
-        </span>
-        <span class="item-side"><b>${U.eur(m.cost)}</b></span>
-      </button>`;
+  // O histórico é uma estrada: cada ponto é um registo, do mais novo para o mais antigo
+  const day = (d) => `${+d.slice(8, 10)} ${U.monthShort(d.slice(0, 7))}`;
+  const rows = Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0])).map(([y, items]) => `
+    <h4>${y}<span>${U.eur(sum(items, 'cost'))}</span></h4>
+    <div class="road">${items.map((m) => {
+      const cat = (m.isExp ? EXP_CATS : MAINT_CATS)[m.category] || (m.isExp ? EXP_CATS : MAINT_CATS).outro;
+      const sub = m.isExp ? (m.desc ? cat.label : '') : [m.km ? U.km(m.km) : '', U.esc(m.shop || ''), m.invoices?.length ? `${m.invoices.length} ${m.invoices.length === 1 ? 'fatura' : 'faturas'}` : ''].filter(Boolean).join(', ');
+      return `<button class="stop" data-action="${m.isExp ? 'edit-exp' : 'edit-maint'}" data-id="${m.id}" style="--c:${cat.color}">
+        <em>${day(m.date)}</em><s></s><span class="item-main"><b>${U.esc(m.desc || cat.label)}</b>${sub ? `<small>${sub}</small>` : ''}</span><b>${U.eur(m.isExp ? m.amount : m.cost)}</b></button>`;
     }).join('')}</div>`).join('');
 
   const parts = costParts(c);
-  const next = activeReminders().filter((x) => x.carId === c.id && ['revisao', 'oleo', 'correia', 'pneus'].includes(x.type)).sort((x, y2) => effDate(x).localeCompare(effDate(y2)))[0];
+  const next = nextMaint(c);
   const nSt = next && remStatus(next);
-  const a = `<div class="card total" style="--tint:var(--maint)">
-    <h4>Custo total do carro<b>${U.eur(total + expT + fuelTotal)}</b></h4>
-    ${splitBar(parts)}
-    <div class="total-leg">${parts.map((x) => `<span><i style="background:${x.color}"></i>${x.label}<b>${U.eur(x.v)}</b></span>`).join('')}</div>
+  return `${next ? `<div class="act"><button data-action="edit-rem" data-id="${next.id}"><h2>${remHead(next)}</h2><p>${remSub(next)}</p></button>
+      ${nSt.cls === 'green' ? '' : `<button class="btn go ${nSt.cls}" data-action="done-rem" data-id="${next.id}">Feito</button>`}</div>`
+    : `<div class="act"><button data-action="add-rem" data-type="revisao"><h2>Próxima revisão por marcar</h2><p>Por data, por quilómetros ou pelos dois.</p></button><button class="btn go" data-action="add-rem" data-type="revisao">Marcar</button></div>`}
+  <div class="tri">
+    ${cell(`Em ${year}`, U.eur(thisYear))}
+    ${cell('Sempre', U.eur(total + expT))}
+    ${cell('Última', list.length ? day([...list].sort(byDateDesc)[0].date) : '—')}
   </div>
-  <div class="grid two">
-    <div class="card stat" style="--tint:#E2B25E"><small>Em ${year}<i style="--c:#E2B25E">${icon('calendar')}</i></small><b>${U.eur(thisYear)}</b><em>sem ${isEV(c) ? 'eletricidade' : 'combustível'}</em></div>
-    ${next ? `<button class="card stat tap solid ${nSt.cls}" data-action="edit-rem" data-id="${next.id}"><small>${U.esc(remTitle(next))}<i>${icon((REM_TYPES[next.type] || REM_TYPES.outro).icon)}</i></small><b>${nSt.pill.replace(/^Falta(m)? /, '')}</b><em>${nSt.sub}</em></button>`
-      : `<button class="card stat tap" data-action="add-rem" data-type="revisao"><small>Próxima revisão<i>${icon('oilcan')}</i></small><b>—</b><em>Definir</em></button>`}
-  </div>
-  <div class="card cats">
-    <h4>Por categoria</h4>
+  <i class="pk"></i>
+  ${sec('Custo total do carro')}
+  <div class="total big"><b>${U.eur(total + expT + fuelTotal)}</b></div>
+  ${splitBar(parts)}
+  <div class="total-leg">${parts.map((x) => `<span><i style="background:${x.color}"></i>${x.label}<b>${U.eur(x.v)}</b></span>`).join('')}</div>
+  ${sec('Por categoria')}
+  <div class="cats">
     ${byCat.map((x) => `<div class="cat-row">
       ${tile(x.icon, x.color)}
       <span class="cat-main"><span><b>${x.label}</b><em>${U.eur(x.sum)}</em></span>
         <i class="meter"><i style="width:${(x.sum / maxCat) * 100}%;background:${x.color}"></i></i></span>
     </div>`).join('')}
   </div>
-  ${monthlyCard(c, ['maint', 'exp'], 'Gasto mensal em manutenção')}`;
-  return split(a, rows);
+  ${monthlyCard(c, ['maint', 'exp'], 'Gasto mensal em manutenção')}
+  ${sec('Histórico')}${rows}`;
 }
+const nextMaint = (c) => remsOf(c).filter((x) => ['revisao', 'oleo', 'correia', 'pneus'].includes(x.type))[0] || null;
 
 // ------------------------------------------------------------------
 // Separador: Lembretes
 // ------------------------------------------------------------------
-// Anel à volta do ícone: quanto do intervalo já passou (em tempo ou em km)
-function remRing(r, t, st) {
+// Quanto do intervalo já passou, em tempo ou em km (0 a 1)
+function remProgress(r) {
   const days = { monthly: 30, quarterly: 91, semiannual: 182, yearly: 365, biennial: 730 }[r.repeat] || (/^y\d+$/.test(r.repeat || '') ? +r.repeat.slice(1) * 365 : 365);
   const byDate = r.dueDate && !(r.dueKm && remMode(r) === 'km') ? 1 - U.daysUntil(r.dueDate) / days : 0;
   const byKm = r.dueKm ? 1 - kmLeft(r) / (+r.everyKm || 10000) : 0;
-  const p = r.done ? 1 : Math.max(0.04, Math.min(1, Math.max(byDate, byKm)));
-  const L = 2 * Math.PI * 21;
-  return `<span class="ring">${`<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><circle cx="24" cy="24" r="21" class="on" stroke-dasharray="${(L * p).toFixed(1)} ${L.toFixed(1)}"/></svg>`}${icon(t.icon)}</span>`;
+  return r.done ? 1 : Math.max(0.04, Math.min(1, Math.max(byDate, byKm)));
 }
 function remCard(r) {
-  const t = REM_TYPES[r.type] || REM_TYPES.outro;
-  const st = remStatus(r);
-  return `<div class="card rem ${r.done ? 'done' : `st-${st.cls}`}">
+  const st = remStatus(r), k = r.done ? null : remCount(r);
+  const every = remMode(r) === 'both' ? `${[r.everyKm ? `A cada ${U.km(r.everyKm)}` : '', REPEATS[r.repeat] && r.repeat !== 'none' ? REPEATS[r.repeat].toLowerCase() : ''].filter(Boolean).join(' ou ')}${r.everyKm || r.repeat !== 'none' ? ', o que vier primeiro' : ''}`
+    : r.dueKm && r.everyKm ? `A cada ${U.km(r.everyKm)}` : r.repeat && r.repeat !== 'none' && !r.dueKm ? REPEATS[r.repeat] || '' : '';
+  const big = r.done ? '' : U.num(k.v, 0);
+  return `<div class="rem ${r.done ? 'done' : `st-${st.cls}`}">
     <button class="item" data-action="edit-rem" data-id="${r.id}">
-      ${remRing(r, t, st)}
-      <span class="item-main">
-        <b>${U.esc(remTitle(r))}</b>
-        <small>${r.done && r.dueKm ? `Aos ${U.km(r.dueKm)}` : st.sub}</small>
-        ${remMode(r) === 'both' ? `<small>${[r.everyKm ? `A cada ${U.km(r.everyKm)}` : '', REPEATS[r.repeat] && r.repeat !== 'none' ? REPEATS[r.repeat].toLowerCase() : ''].filter(Boolean).join(' ou ')}${r.everyKm || r.repeat !== 'none' ? ', o que vier primeiro' : ''}</small>`
-          : r.dueKm && r.everyKm ? `<small>A cada ${U.km(r.everyKm)}</small>` : r.repeat && r.repeat !== 'none' && !r.dueKm ? `<small>${REPEATS[r.repeat] || ''}</small>` : ''}
-      </span>
-      ${r.done ? `<em class="pill gray">Feito</em>` : `<em class="left ${st.cls}">${st.pill}</em>`}
+      ${r.done ? tile('check', 'var(--goodf)') : `<span class="n ${big.length > 5 ? 'xl' : big.length > 3 ? 'long' : ''}"><b>${big}</b><small>${k.unit}${k.late ? ' de atraso' : ''}</small><i class="meter"><i style="width:${(remProgress(r) * 100).toFixed(0)}%"></i></i></span>`}
+      <span class="item-main"><b>${U.esc(remTitle(r))}</b>
+        <small class="wrap">${r.done && r.dueKm ? `Aos ${U.km(r.dueKm)}` : st.sub}</small>${every ? `<small class="wrap">${every}</small>` : ''}</span>
+      ${r.done ? '<em class="pill gray">Feito</em>' : ''}
     </button>
     ${r.done ? '' : `<div class="rem-actions">
       <button class="btn small" data-action="done-rem" data-id="${r.id}">${icon('check')}Feito</button>
@@ -1402,23 +1325,22 @@ function viewRem() {
   let notif = '';
   if (!('Notification' in window)) {
     notif = U.isIOS() && !U.isStandalone()
-      ? `<div class="card note">${icon('info', 'muted')}<p>Para receber notificações no iPhone, instala primeiro a Vitas no ecrã principal. Entretanto, usa o botão <b>Calendário</b>: o telemóvel avisa-te 7 dias antes e na véspera.</p></div>`
+      ? `<div class="note">${icon('info', 'muted')}<p>Para receber notificações no iPhone, instala primeiro a Vitas no ecrã principal. Entretanto, usa o botão <b>Calendário</b>: o telemóvel avisa-te 7 dias antes e na véspera.</p></div>`
       : '';
   } else if (Notification.permission === 'default') {
-    notif = `<button class="card banner" data-action="notif">${menuTile('bell')}
-      <span><b>Ativar notificações</b><small>Avisos quando abrires a app e um prazo estiver perto.</small></span>${icon('chevronRight', 'sm muted')}</button>`;
+    notif = notice('notif', 'Ativar notificações', 'Avisos quando abrires a app e um prazo estiver perto.');
   }
 
   if (!active.length && !done.length)
-    return notif + emptyState('bell', 'Sem lembretes',
-      'Cria lembretes para a inspeção, o IUC, o seguro ou a próxima revisão.', 'add-rem', 'Criar lembrete');
+    return emptyState('bell', 'Sem lembretes',
+      'Cria lembretes para a inspeção, o IUC, o seguro ou a próxima revisão.', 'add-rem', 'Criar lembrete') + '<i class="pk"></i>' + notif;
 
-  return `${notif}
-  ${active.length ? `<div class="stack cols">${active.map(remCard).join('')}</div>
+  return `${active.length ? `<div class="rems">${remCard(active[0])}<i class="pk"></i>${active.slice(1).map(remCard).join('')}</div>
     <button class="btn plain wide" data-action="cal-all">${icon('calendar')}Adicionar todos ao Calendário</button>`
-    : `<div class="card note">${icon('check', 'green')}<p>Nada pendente. Está tudo em dia!</p></div>`}
-  ${done.length ? `<button class="section toggle" data-action="toggle-done">Concluídos (${done.length}) ${icon(ui.showDone ? 'chevronDown' : 'chevronRight', 'sm')}</button>
-    ${ui.showDone ? `<div class="stack cols">${done.map(remCard).join('')}</div>` : ''}` : ''}`;
+    : '<div class="hero"><h2>Está tudo em dia</h2><p>Nenhum prazo pendente neste carro.</p></div><i class="pk"></i>'}
+  ${notif}
+  ${done.length ? `<button class="more" data-action="toggle-done" aria-expanded="${ui.showDone}">Concluídos (${done.length}) ${icon(ui.showDone ? 'chevronDown' : 'chevronRight', 'sm')}</button>
+    ${ui.showDone ? `<div class="rems">${done.map(remCard).join('')}</div>` : ''}` : ''}`;
 }
 
 // ------------------------------------------------------------------
@@ -1438,13 +1360,13 @@ function syncLabel() {
 function accountSection() {
   if (!sync.configured()) return '';
   if (!loggedIn())
-    return `<h4 class="section first">Conta</h4>
-    <div class="card list"><button class="item" data-action="login">${menuTile('cloud')}
+    return `${sec('Conta')}
+    <div class="list"><button class="item" data-action="login">${menuTile('cloud')}
       <span class="item-main"><b>Entrar ou criar conta</b><small class="wrap">Guarda os dados na cloud e recupera-os noutro telemóvel ou depois de reinstalar a app.</small></span>
       ${icon('chevronRight', 'sm muted')}</button></div>`;
   const st = sync.state;
-  return `<h4 class="section first">Conta</h4>
-  <div class="card list">
+  return `${sec('Conta')}
+  <div class="list">
     <button class="item" data-action="sync-now">${menuTile('cloud')}<span class="item-main"><b>Sincronizar agora</b></span></button>
     <button class="item" data-action="change-pass">${menuTile('key')}<span class="item-main"><b>Mudar password</b></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="mfa">${menuTile('shield')}<span class="item-main"><b>Verificação em dois passos</b><small class="wrap">Pede um código da app de autenticação quando entras.</small></span>
@@ -1460,54 +1382,51 @@ function viewProfile() {
     return `<button class="item" data-action="select-car" data-id="${c.id}">
         ${carImg(c, 'car-thumb')}
         <span class="item-main"><b>${U.esc(carName(c))}</b>
-          <small>${U.esc([c.version, c.plate, c.year].filter(Boolean).join(' · ') || '—')}</small></span>
+          <small>${U.esc([c.version, c.plate, c.year].filter(Boolean).join(', ') || '—')}</small></span>
         ${active ? `<span class="check">${icon('check')}</span>` : ''}
       </button>`;
   }).join('');
 
   const me = loggedIn() ? sync.state.user.email : '';
-  const top = loggedIn() ? `<div class="me"><span class="avatar">${U.esc(me[0]).toUpperCase()}</span><span class="item-main"><b>${U.esc(me)}</b><small class="${sync.state.status === 'error' ? 'red' : ''}">${syncLabel()}</small></span></div>
-  <div class="grid two">
-    <button class="card stat tap link-tile" style="--tint:var(--good)" data-action="friends"><i style="--c:var(--good)">${icon('users')}</i><b>Amigos</b><em>${ui.pendingFriends ? `${ui.pendingFriends} ${ui.pendingFriends === 1 ? 'pedido' : 'pedidos'} por aceitar` : 'Ver e comparar carros'}</em></button>
-    ${recapYear() ? `<button class="card stat tap link-tile solid car" data-action="recap"><i>${icon('calendar')}</i><b>Recap ${recapYear()}</b><em>O teu ano na Vitas</em></button>`
-      : `<button class="card stat tap link-tile" data-action="report" data-id="${car().id}"><i style="--c:var(--maint)">${icon('print')}</i><b>Relatório</b><em>PDF para venda</em></button>`}
-  </div>` : '';
-  const a = `${installBanner()}${top}
-  ${accountSection()}
-  <h4 class="section">Os teus carros</h4>
-  <div class="card list">${cars}
-    <button class="item" data-action="add-car">${menuTile('plus')}<span class="item-main"><b class="accent">Adicionar carro</b></span></button>
-  </div>`;
-
-  const b = `<h4 class="section first">Cópia de segurança</h4>
-  <div class="card list">
-    <div class="item static">${menuTile('info')}
-      <span class="item-main"><small class="wrap">${loggedIn()
-        ? 'Os teus dados estão guardados na tua conta. Também podes exportar um ficheiro para guardar onde quiseres.'
-        : 'Sem conta, os dados ficam só neste aparelho e perdem-se se apagares a app. Exporta uma cópia ou cria uma conta.'}</small>
-      <small><b>Última cópia:</b> ${last ? U.dateLong(U.toISO(new Date(last))) : 'nunca'}</small></span>
-    </div>
-    <button class="item" data-action="export">${menuTile('share')}<span class="item-main"><b>Exportar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="import">${menuTile('download')}<span class="item-main"><b>Restaurar cópia</b></span>${icon('chevronRight', 'sm muted')}</button>
-    <button class="item" data-action="export-csv">${menuTile('table')}<span class="item-main"><b>Exportar para Excel</b><small>Todos os registos numa tabela (CSV)</small></span>${icon('chevronRight', 'sm muted')}</button>
+  const go = icon('chevronRight', 'sm muted');
+  const theme = S.settings.theme || 'auto';
+  return `${loggedIn() ? `<div class="me"><span class="avatar">${U.esc(me[0]).toUpperCase()}</span><span class="item-main"><b>${U.esc(me)}</b><small class="wrap ${sync.state.status === 'error' ? 'bad' : ''}">${syncLabel()}</small></span></div>`
+    : sync.configured() ? `<div class="act"><button data-action="login"><h2>Entra na tua conta</h2><p>Guarda os dados na cloud e recupera-os noutro telemóvel.</p></button><button class="btn go" data-action="login">Entrar</button></div>` : ''}
+  <div class="list">${cars}
+    <button class="item" data-action="add-car">${menuTile('plus')}<span class="item-main"><b>Adicionar carro</b></span></button>
   </div>
-
-  <h4 class="section">Mais</h4>
-  <div class="card list">
-    ${recapYear() ? `<button class="item" data-action="recap">${menuTile('calendar')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
-    <button class="item" data-action="install-help">${menuTile('phone')}<span class="item-main"><b>Instalar no telemóvel</b></span>${icon('chevronRight', 'sm muted')}</button>
+  <i class="pk"></i>
+  ${installBanner()}
+  ${sync.configured() ? `${sec('Amigos')}
+  <div class="list"><button class="item" data-action="friends">${menuTile('users')}<span class="item-main"><b>Ver e comparar carros</b><small>Os carros dos teus amigos ao lado do teu</small></span>${ui.pendingFriends ? `<em class="pill red">${ui.pendingFriends} ${ui.pendingFriends === 1 ? 'pedido' : 'pedidos'}</em>` : go}</button></div>` : ''}
+  ${loggedIn() ? accountSection() : ''}
+  ${sec('Aspeto')}
+  <div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button type="button" data-action="theme" data-mode="${k}" class="${theme === k ? 'on' : ''}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div>
+  ${sec('Cópia de segurança', `Última: ${last ? U.dateShort(U.toISO(new Date(last))) : 'nunca'}`)}
+  <p>${loggedIn()
+    ? 'Os teus dados estão guardados na tua conta. Também podes exportar um ficheiro para guardar onde quiseres.'
+    : 'Sem conta, os dados ficam só neste aparelho e perdem-se se apagares a app. Exporta uma cópia ou cria uma conta.'}</p>
+  <div class="list">
+    <button class="item" data-action="export">${menuTile('share')}<span class="item-main"><b>Exportar cópia</b></span>${go}</button>
+    <button class="item" data-action="import">${menuTile('download')}<span class="item-main"><b>Restaurar cópia</b></span>${go}</button>
+    <button class="item" data-action="export-csv">${menuTile('table')}<span class="item-main"><b>Exportar para Excel</b><small>Todos os registos numa tabela (CSV)</small></span>${go}</button>
+  </div>
+  ${sec('Mais')}
+  <div class="list">
+    ${recapYear() ? `<button class="item" data-action="recap">${menuTile('calendar')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${go}</button>` : ''}
+    ${car() ? `<button class="item" data-action="report" data-id="${car().id}">${menuTile('print')}<span class="item-main"><b>Relatório para venda</b><small>PDF com o histórico do carro</small></span>${go}</button>` : ''}
+    <button class="item" data-action="news">${menuTile('info')}<span class="item-main"><b>Novidades da versão ${NEWS_VER}</b></span>${go}</button>
+    <button class="item" data-action="install-help">${menuTile('phone')}<span class="item-main"><b>Instalar no telemóvel</b></span>${go}</button>
     ${canVibrate ? `<button class="item" data-action="haptics">${menuTile('phone')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
-    <a class="item" href="privacidade.html" target="_blank" rel="noopener">${menuTile('shield')}<span class="item-main"><b>Política de privacidade</b></span>${icon('chevronRight', 'sm muted')}</a>
+    <a class="item" href="privacidade.html" target="_blank" rel="noopener">${menuTile('shield')}<span class="item-main"><b>Política de privacidade</b></span>${go}</a>
   </div>
-
-  <h4 class="section">${loggedIn() ? 'Sessão' : 'Dados'}</h4>
-  <div class="card list">
+  ${sec(loggedIn() ? 'Sessão' : 'Dados')}
+  <div class="list">
     ${loggedIn() ? `<button class="item" data-action="logout">${menuTile('logout')}<span class="item-main"><b>Terminar sessão</b></span></button>
-    <button class="item" data-action="delete-account">${menuTile('trash')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
-    <button class="item" data-action="wipe">${menuTile('trash')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
+    <button class="item" data-action="delete-account">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar conta</b></span>${go}</button>` : ''}
+    <button class="item" data-action="wipe">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 4.1.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
-  return split(a, b);
+  <p class="foot">Vitas 5.0<br>made by Gonçalo Abreu 🇵🇹</p>`;
 }
 
 // ------------------------------------------------------------------
@@ -1521,61 +1440,103 @@ function screenMode() {
   return 'firstcar';
 }
 
-// A barra é construída uma vez; ao mudar de separador só se move a "bolha"
-// de vidro, com uma animação elástica ao estilo liquid glass.
-let tabbarBuilt = false;
-function renderTabbar() {
-  const bar = $('#tabbar');
-  if (!tabbarBuilt) {
-    bar.innerHTML = `<span class="tab-ind" aria-hidden="true"></span>` +
-      Object.entries(TABS).map(([k, t]) => `
-        <button class="tab" data-action="goto" data-tab="${k}">
-          ${tabIcon(k)}<span>${t.label}</span>${k === 'rem' || k === 'profile' ? '<i class="badge" hidden></i>' : ''}
-        </button>`).join('');
-    bar.classList.add('no-anim');
-    tabbarBuilt = true;
+// ---------- O número gigante de cada separador ----------
+// Devolve [linhas de algarismos, texto que as explica]
+function bigNumber(c) {
+  const milhares = (n) => { const t = String(Math.round(n)); return t.length <= 3 ? [t] : [t.slice(0, -3), t.slice(-3)]; };
+  if (ui.tab === 'car') { const k = currentKm(c); return k ? [milhares(k), 'Quilómetros'] : [[], 'Ainda sem quilómetros']; }
+  if (ui.tab === 'fuel') {
+    const elec = fuelMode(c) === 'elec', st = elec ? U.elecStats(elecOf(c.id), c.battery) : U.fuelStats(liquidOf(c.id));
+    if (st.avg == null) return [[], elec ? 'Carregamentos' : 'Abastecimentos'];
+    return [[U.num(st.avg, 1).replace(/\s/g, '')], `${st.estimated ? 'Estimativa, ' : ''}${elec ? 'kWh' : st.estimated ? 'litros' : 'Litros'} aos 100 km`];
   }
-  bar.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
-  const due = activeReminders().filter((r) => r.carId === S.activeCarId).filter((r) => (r.dueKm ? remStatus(r).soon : U.daysUntil(r.dueDate) <= 30)).length;
-  const badge = bar.querySelector('[data-tab="rem"] .badge');
-  badge.hidden = !due;
-  badge.textContent = due || '';
-  const fb = bar.querySelector('[data-tab="profile"] .badge');
-  fb.hidden = true;
-  moveIndicator();
-  if (bar.classList.contains('no-anim')) requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.remove('no-anim')));
+  if (ui.tab === 'profile') return [[], ''];
+  const r = ui.tab === 'maint' ? nextMaint(c) : remsOf(c)[0];
+  if (r) { const k = remCount(r); return [k.v >= 10000 ? milhares(k.v) : [String(Math.round(k.v))], remSay(r)]; }
+  if (ui.tab === 'rem') return [[], 'Nada pendente'];
+  const y = String(new Date().getFullYear()), inY = (a, f) => sum(a.filter((x) => x.date.startsWith(y)), f);
+  const t = inY(maintOf(c.id), 'cost') + inY(expOf(c.id), 'amount');
+  return t >= 1 ? [milhares(t), `Euros em manutenção, ${y}`] : [[], 'Revisões, pneus, reparações'];
+}
+const fuelMode = (c) => {
+  const modes = [usesFuel(c) && 'fuel', usesElec(c) && 'elec'].filter(Boolean);
+  return modes.includes(ui.energy) ? ui.energy : modes[0];
+};
+// Verde, laranja ou vermelho: a parede dos Consumos diz logo como está o consumo
+function wallOf(c) {
+  if (ui.tab === 'car') return paintWall(c);
+  if (ui.tab !== 'fuel') return WALL[ui.tab];
+  const elec = fuelMode(c) === 'elec', st = elec ? U.elecStats(elecOf(c.id), c.battery) : U.fuelStats(liquidOf(c.id));
+  return WALL[st.avg != null && !st.estimated ? consState(c, st.avg, elec)[1] : 'good'];
 }
 
-let indTab = null;
-function moveIndicator() {
-  const bar = $('#tabbar');
-  const btn = bar.querySelector('.tab.on');
-  const ind = bar.querySelector('.tab-ind');
-  if (!btn || !ind || !bar.offsetWidth) return;
-  ind.style.width = `${btn.offsetWidth}px`;
-  ind.style.transform = `translateX(${btn.offsetLeft}px)`;
-  if (indTab && indTab !== ui.tab) {
-    ind.classList.remove('go');
-    void ind.offsetWidth;
-    ind.classList.add('go');
-  }
-  indTab = ui.tab;
+// Dados de outra pessoa (carro de família) também passam por aqui: só números de 0 a 1
+const pt = (p) => (Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && v >= 0 && v <= 1) ? p : null);
+function safeSpots(x) {
+  const l = Array.isArray(x?.lights) ? x.lights.map(pt).filter(Boolean).slice(0, 2) : [];
+  return { tank: pt(x?.tank), wheel: pt(x?.wheel), glass: pt(x?.glass), lights: l.length ? [l[0], l[1] || [-9, -9]] : null };
 }
-window.addEventListener('resize', () => moveIndicator());
+// O carro dos ecrãs iniciais (matrícula inventada)
+const DEMO = { id: 'demo', art: 'img/vitara.webp', spots: { tank: [.022, .316], wheel: [.4, .79], glass: [.35, .23], lights: [[.622, .59], [.913, .522]] } };
+const sceneCar = (c) => ({ id: c.id, photo: safePhoto(c.photo), cut: safePhoto(c.cut), spots: safeSpots(c.spots) });
+
+function stageSync(mode, c) {
+  const dark = isDark(), app = mode === 'app';
+  const wall = app ? wallOf(c) : WALL.profile, ink = wallInk(wall);
+  const [num, say] = app ? bigNumber(c) : [[], ''];
+  const model = c?.model || carName(c);
+  const st = document.body.style;
+  st.setProperty('--acc', accentOf(wall, false));
+  st.setProperty('--sel', accentOf(wall, dark));
+  st.setProperty('--hdr', ink && !dark ? '#171000' : '#fff');
+  st.setProperty('--lamp', app && ui.tab === 'car' ? accentOf(wall, dark) : 'var(--ink)');
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  $('meta[name="theme-color"]').content = dark ? '#000000' : css(wall);
+  $('#title').textContent = !app ? (mode === 'auth' ? 'Vitas' : 'Bem-vind@') : ui.tab === 'car' ? carName(c) : TABS[ui.tab].title;
+  // com vários carros diz-se de qual é, se couber
+  const line = $('#say');
+  line.textContent = app && S.cars.length > 1 && ui.tab !== 'car' && ui.tab !== 'profile' ? `${say}, ${model}` : say;
+  if (line.scrollWidth > line.clientWidth) line.textContent = say;
+  const pick = app && S.cars.length > 1 && ui.tab !== 'profile';
+  $('#carChip').disabled = !pick;
+  $('#carChip').classList.toggle('pick', pick);
+  const lamp = $('#lampBtn');
+  lamp.setAttribute('aria-pressed', dark);
+  lamp.setAttribute('aria-label', dark ? 'Apagar os faróis: modo claro' : 'Acender os faróis: modo escuro');
+  const sc = app ? sceneCar(c) : DEMO;
+  scene.show({ tab: app ? ui.tab : 'car', app, welcome: !app, dark, wall, ink, num, spots: sc.spots, car: sc });
+}
+
+// A barra é construída uma vez; depois só mudam o separador escolhido e os avisos
+function renderTabbar() {
+  const bar = $('#tabbar');
+  if (!bar.firstChild) {
+    bar.innerHTML = Object.entries(TABS).map(([k, t]) => `
+      <button class="tab" data-tab="${k}">${tabIcon(k)}<span>${t.label}</span>${k === 'rem' || k === 'profile' ? '<i class="badge" hidden></i>' : ''}</button>`).join('');
+  }
+  bar.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.tab === ui.tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  const due = activeReminders().filter((r) => r.carId === S.activeCarId).filter((r) => (r.dueKm ? remStatus(r).soon : U.daysUntil(r.dueDate) <= 30)).length;
+  for (const [k, n] of [['rem', due], ['profile', ui.pendingFriends || 0]]) {
+    const b = bar.querySelector(`[data-tab="${k}"] .badge`);
+    b.hidden = !n;
+    b.textContent = n || '';
+  }
+}
 
 function render() {
   const mode = screenMode();
   document.body.classList.toggle('onboarding', mode !== 'app');
+  document.body.classList.toggle('loading', mode === 'loading');
   const main = $('#main');
 
   if (mode !== 'app') {
     const key = mode === 'auth' ? `auth:${ui.authMode}` : mode;
-    $('#title').textContent = mode === 'loading' ? '' : mode === 'auth' ? 'Vitas' : 'Bem-vind@';
-    applyPaint(null);
-    if (ui.rendered === key) return; // não apagar o que está a ser escrito
-    ui.rendered = key;
-    main.innerHTML = mode === 'auth' ? viewAuth() : mode === 'loading' ? viewLoading() : viewFirstCar();
-    if (mode === 'auth') bindAuthForm($('#authForm'));
+    if (ui.rendered !== key) { // não apagar o que está a ser escrito
+      ui.rendered = key;
+      main.innerHTML = mode === 'auth' ? viewAuth() : mode === 'loading' ? viewLoading() : viewFirstCar();
+      if (mode === 'auth') bindAuthForm($('#authForm'));
+    }
+    if (mode !== 'loading') stageSync(mode, null);
     return;
   }
 
@@ -1584,28 +1545,15 @@ function render() {
   refreshKmReminders();
   const c = car();
   if (S.activeCarId !== c.id) S.activeCarId = c.id;
-  applyPaint(c);
-  $('#title').textContent = ui.tab === 'car' ? carName(c) : TABS[ui.tab].title;
-
-  const chip = $('#carChip');
-  chip.hidden = ui.tab === 'profile' || (ui.tab === 'car' && S.cars.length < 2);
-  chip.innerHTML = `${icon('car')}<span>${ui.tab === 'car' ? 'Os meus carros' : U.esc(carName(c))}</span>${S.cars.length > 1 ? icon('chevronDown', 'sm') : ''}`;
-  $('#addBtn').innerHTML = icon('plus');
-  // Amigos: botão ao lado do + no separador Carro (com os pedidos pendentes)
-  const fbtn = $('#friendsBtn');
-  fbtn.hidden = ui.tab !== 'car' || !sync.configured();
-  fbtn.innerHTML = `${icon('users')}${ui.pendingFriends ? `<i class="badge">${ui.pendingFriends}</i>` : ''}`;
-
   document.body.dataset.tab = ui.tab;
   if (!ui.entered) { ui.entered = true; enterMotion(); }
-  if (ui.tab === 'car') main.innerHTML = viewCar(c);
-  else if (ui.tab === 'fuel') main.innerHTML = viewFuel(c);
-  else if (ui.tab === 'maint') main.innerHTML = viewMaint(c);
-  else if (ui.tab === 'rem') main.innerHTML = viewRem();
-  else main.innerHTML = viewProfile();
+  const top = $('#scroller').scrollTop;
+  main.innerHTML = { car: viewCar, fuel: viewFuel, maint: viewMaint, rem: viewRem, profile: viewProfile }[ui.tab](c);
+  $('#scroller').scrollTop = top;
+  [...main.children].forEach((e, i) => e.style.setProperty('--i', Math.min(i, 9)));
   renderTabbar();
+  stageSync(mode, c);
   hydrateCharts();
-  balanceSplit();
 }
 
 // ------------------------------------------------------------------
@@ -1694,28 +1642,61 @@ function syncInsuranceReminder(c) {
   else S.reminders.push({ id: uid(), carId: c.id, auto: 'seguro', done: false, ...data });
 }
 
-// Foto do carro: escolhida da galeria. Ficam duas versões:
-//  photo      -> a foto inteira, até 1400 px (para a capa do cartão, nítida)
+// Foto do carro: escolhida da galeria. Guarda-se:
+//  photo      -> a foto (até 1400 px); se foi recortada, só a zona do carro
+//  cut        -> o recorte: a preto e branco, onde é que há carro
 //  photoThumb -> um quadrado pequeno (listas e o que os amigos veem)
-function pickImage() {
-  return new Promise((resolve) => {
-    // No iPhone, um <input> criado só em memória pode nunca avisar que a foto
-    // foi escolhida. Por isso fica (escondido) dentro da página até ao fim.
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
-    document.body.appendChild(input);
-    const done = (v) => { input.remove(); resolve(v); };
-    input.addEventListener('change', async () => {
-      const file = input.files && input.files[0];
-      if (!file) return done(null);
-      toast('A preparar a foto…');
-      try { done({ photo: await fitDataUrl(file, 1400), thumb: await squareJpeg(file, 360) }); }
-      catch { toast('Não foi possível ler esta imagem'); done(null); }
-    }, { once: true });
-    input.click();
-  });
+//  spots      -> onde ficam os faróis, a roda, o depósito e o para-brisas
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+function jpegUnder(cv, limit = 420000) {
+  let q = 0.84, data = cv.toDataURL('image/jpeg', q);
+  while (data.length > limit && q > 0.5) { q -= 0.08; data = cv.toDataURL('image/jpeg', q); }
+  if (!data.startsWith('data:image/jpeg')) throw new Error('falhou a conversão');
+  return data;
+}
+// Recorta o carro de uma imagem já aberta. Devolve null se não encontrar um carro.
+async function cutOut(img, color) {
+  const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, 1400 / Math.max(w, h));
+  const work = canvas(w * k, h * k);
+  work.getContext('2d').drawImage(img, 0, 0, work.width, work.height);
+  const mask = ownAlpha(work) || await autoCut(work);
+  const b = mask && maskBounds(mask);
+  if (!b || b.w < .12 || b.h < .1) return null;
+  // foto: só a zona do carro, tirada do original para ficar mais nítida
+  const cw = b.w * w, ch = b.h * h, z = Math.min(1, 1400 / Math.max(cw, ch));
+  const out = canvas(cw * z, ch * z), ox = out.getContext('2d');
+  ox.fillStyle = '#777';
+  ox.fillRect(0, 0, out.width, out.height);
+  ox.imageSmoothingQuality = 'high';
+  ox.drawImage(img, b.x * w, b.y * h, cw, ch, 0, 0, out.width, out.height);
+  const mz = Math.min(1, 900 / Math.max(b.w * mask.width, b.h * mask.height));
+  const m = canvas(b.w * mask.width * mz, b.h * mask.height * mz), mx = m.getContext('2d', { willReadFrequently: true });
+  mx.drawImage(mask, b.x * mask.width, b.y * mask.height, b.w * mask.width, b.h * mask.height, 0, 0, m.width, m.height);
+  // a roda mais perto de nós é a que toca mais abaixo
+  const p = mx.getImageData(0, 0, m.width, m.height).data;
+  let sx = 0, n = 0;
+  for (let y = m.height - 1; y > m.height * .93; y--) for (let x = 0; x < m.width; x++) if (p[(y * m.width + x) * 4] > 140) { sx += x; n++; }
+  const A = m.height / m.width, wheel = [n ? sx / n / m.width : .4, Math.max(.5, 1 - .14 / A)];
+  // miniatura: o carro sobre um quadrado da cor dele
+  const { cutCanvas, maskToAlpha } = await import('./stage.js');
+  const car1 = cutCanvas(out, maskToAlpha(m)), t = canvas(360, 360), tx = t.getContext('2d'), s = 330 / Math.max(car1.width, car1.height);
+  tx.fillStyle = css(paintWall({ color }));
+  tx.fillRect(0, 0, 360, 360);
+  tx.drawImage(car1, 180 - (car1.width * s) / 2, 180 - (car1.height * s) / 2, car1.width * s, car1.height * s);
+  return { photo: jpegUnder(out), cut: m.toDataURL('image/jpeg', .8), photoThumb: t.toDataURL('image/jpeg', .85), spots: { wheel } };
+}
+// Ficheiro escolhido -> dados da foto. tell(texto) mostra o que está a acontecer.
+async function photoFrom(file, color, tell = () => {}) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(url);
+    tell('A recortar o carro…');
+    await new Promise((r) => setTimeout(r, 60)); // deixa o texto aparecer
+    let cutd = null, why = '';
+    try { cutd = await cutOut(img, color); if (!cutd) why = 'Não encontrei um carro nesta foto. Fica inteira.'; }
+    catch (e) { console.warn('Vitas: recorte', e); why = navigator.onLine === false ? 'Sem internet não dá para recortar. Fica a foto inteira.' : 'Não consegui recortar. Fica a foto inteira.'; }
+    return cutd ? { data: cutd } : { data: { photo: await fitDataUrl(file, 1400), photoThumb: await squareJpeg(file, 360), cut: null, spots: null }, why };
+  } finally { URL.revokeObjectURL(url); }
 }
 
 // Abre a imagem (com alternativa para browsers sem img.decode) e recorta em quadrado
@@ -1829,15 +1810,112 @@ function viewInvoice(path) {
     .catch(() => { ov.remove(); toast('Não foi possível abrir a fatura'); });
 }
 
-async function changeCarPhoto(c) {
-  const data = await pickImage();
-  if (!data) return;
-  c.photo = data.photo;
-  c.photoThumb = data.thumb;
-  c.updatedAt = Date.now();
+// Tudo o que se pode fazer com a foto de um carro
+function photoSheet(c) {
+  if (!c) return;
+  const has = safePhoto(c.photo), cutd = has && safePhoto(c.cut);
+  if (!has) return choosePhoto(c);
+  const pick = (id, ic, title, sub = '') => `<button type="button" class="row pick" data-ph="${id}"><span>${tile(ic, 'var(--ink)')}<span class="two-l"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></span>${icon('chevronRight', 'sm muted')}</button>`;
+  openSheet({
+    title: 'Foto do carro',
+    body: `<div class="photo-big">${carImg(c, '')}</div>
+      <div class="group">
+        ${pick('new', 'camera', 'Escolher outra foto')}
+        ${cutd ? pick('spots', 'lamp', 'Marcar os faróis e as rodas', safeSpots(c.spots).lights ? 'Já marcados. Toca para corrigir' : 'Para os faróis acenderem no modo escuro') + pick('whole', 'cutout', 'Mostrar sem recorte')
+          : pick('cut', 'cutout', 'Recortar o carro', 'Tira o fundo da foto que já tens')}
+        ${pick('del', 'trash', 'Remover a foto')}
+      </div>
+      <p class="group-foot">O recorte é feito no teu telemóvel: a foto não é enviada para lado nenhum. A primeira vez demora mais, porque descarrega o que precisa. Se ficar mal, recorta tu na app Fotos do iPhone: carrega no carro até brilhar, guarda a imagem e escolhe-a aqui.</p>`,
+    onMount: (form) => form.addEventListener('click', (e) => {
+      const q = e.target.closest('[data-ph]')?.dataset.ph;
+      if (q === 'new') choosePhoto(c);
+      if (q === 'cut') cutExisting(c);
+      if (q === 'spots') spotSheet(c);
+      if (q === 'whole') setPhoto(c, { cut: null, spots: null }, 'Foto sem recorte');
+      if (q === 'del' && confirm('Remover a foto deste carro?')) setPhoto(c, { photo: null, photoThumb: null, cut: null, spots: null }, 'Foto removida');
+    })
+  });
+}
+function setPhoto(c, data, msg) {
+  Object.assign(c, data, { updatedAt: Date.now() });
+  closeSheet();
+  if (ui.tab !== 'car') ui.tab = 'car';
+  scene.setOpen(false);
   commit();
-  toast('Foto atualizada');
-  return true;
+  if (msg) toast(msg);
+}
+const busySheet = (txt) => openSheet({ title: 'Foto do carro', body: `<div class="busy"><div class="spinner"></div><b>${txt}</b><p>Fica tudo no teu telemóvel.</p></div>` });
+async function choosePhoto(c) {
+  const file = await pickFile();
+  if (!file) return;
+  busySheet('A abrir a foto…');
+  const seq = sheetSeq;
+  try {
+    const { data, why } = await photoFrom(file, c.color, (t) => { const b = $('#sheet .busy b'); if (b) b.textContent = t; });
+    if (seq === sheetSeq) setPhoto(c, data, why || (data.cut ? 'Carro recortado' : 'Foto atualizada'));
+  } catch { if (seq === sheetSeq) closeSheet(); toast('Não foi possível ler esta imagem'); }
+}
+async function cutExisting(c) {
+  busySheet('A recortar o carro…');
+  const seq = sheetSeq;
+  try {
+    const img = await loadImage(safePhoto(c.photo));
+    await new Promise((r) => setTimeout(r, 60));
+    const data = await cutOut(img, c.color);
+    if (seq !== sheetSeq) return;
+    if (data) return setPhoto(c, data, 'Carro recortado');
+    closeSheet();
+    toast('Não encontrei um carro nesta foto. Experimenta outra.');
+  } catch (e) {
+    console.warn('Vitas: recorte', e);
+    if (seq !== sheetSeq) return;
+    closeSheet();
+    toast(navigator.onLine === false ? 'Precisas de internet para recortar a primeira vez' : 'Não consegui recortar esta foto');
+  }
+}
+// Tocar na foto para dizer onde está cada coisa: os faróis passam a acender e a
+// câmara sabe para onde ir em cada separador
+function spotSheet(c) {
+  const steps = [['l1', 'Toca no farol maior', 'O que está mais perto de ti na foto.'], ['l2', 'Toca no outro farol', 'Se só se vê um, salta.'], ['wheel', 'Toca numa roda', 'É para onde a câmara vai na Manutenção.'], ['tank', 'Toca na tampa do depósito', 'Se não se vê, toca na zona de trás do carro.'], ['glass', 'Toca no para-brisas', 'É para onde a câmara vai nos Lembretes.']];
+  const old = safeSpots(c.spots), got = { wheel: old.wheel, tank: old.tank, glass: old.glass, l1: old.lights?.[0] || null, l2: old.lights?.[1]?.[0] >= 0 ? old.lights[1] : null };
+  let i = 0;
+  openSheet({
+    title: 'Marcar o carro',
+    submit: 'Guardar',
+    body: `<div class="mark"><b></b><p></p><div class="mark-pic" style="background:${css(paintWall(c))}"><canvas></canvas><i class="dots"></i></div>
+      <div class="mark-btns"><button type="button" class="btn small ghost" data-prev>Anterior</button><button type="button" class="btn small" data-skip>Saltar</button></div></div>`,
+    onMount: async (form) => {
+      const box = form.querySelector('.mark'), pic = form.querySelector('.mark-pic'), cv = form.querySelector('canvas');
+      const step = () => {
+        const [k, t, p] = steps[Math.min(i, steps.length - 1)], end = i >= steps.length;
+        box.querySelector('b').textContent = end ? 'Está tudo marcado' : t;
+        box.querySelector('p').textContent = end ? 'Toca em Guardar, ou volta atrás para corrigir.' : p;
+        box.querySelector('[data-skip]').hidden = end;
+        box.querySelector('[data-prev]').hidden = !i;
+        box.querySelector('.dots').innerHTML = steps.map(([key], n) => (got[key] ? `<s class="${key === k && !end ? 'on' : ''}" style="left:${got[key][0] * 100}%;top:${got[key][1] * 100}%"></s>` : '')).join('');
+      };
+      step();
+      form.addEventListener('click', (e) => {
+        if (e.target.closest('[data-prev]')) { i--; return step(); }
+        if (e.target.closest('[data-skip]')) { got[steps[i][0]] = null; i++; return step(); }
+        if (!e.target.closest('.mark-pic') || i >= steps.length) return;
+        const r = pic.getBoundingClientRect();
+        got[steps[i][0]] = [+Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)).toFixed(3), +Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)).toFixed(3)];
+        haptic();
+        i++;
+        step();
+      });
+      const [{ cutCanvas, maskToAlpha }, p, m] = await Promise.all([import('./stage.js'), loadImage(safePhoto(c.photo)), loadImage(safePhoto(c.cut))]);
+      const src = cutCanvas(p, maskToAlpha(m));
+      cv.width = src.width; cv.height = src.height;
+      cv.getContext('2d').drawImage(src, 0, 0);
+    },
+    onSubmit: () => {
+      const lights = [got.l1, got.l2].filter(Boolean);
+      setPhoto(c, { spots: { wheel: got.wheel, tank: got.tank, glass: got.glass, lights: lights.length ? lights : null } }, lights.length ? 'Toca no carro para dar sinal de luzes' : 'Guardado');
+      return false;
+    }
+  });
 }
 
 // Data da 1.ª matrícula a partir do mês (obrigatório se houver data) e do dia (opcional).
@@ -1860,13 +1938,12 @@ function firstRegFrom(d) {
 function carForm(existing) {
   const c = existing || {};
   const isNew = !existing;
-  let photo = c.photo || null;
-  let thumb = c.photoThumb || null;
+  let pic = { photo: c.photo || null, photoThumb: c.photoThumb || null, cut: c.cut || null, spots: c.spots || null };
   const photoBlock = () => `<div class="photo-pick">
-      ${carImg({ photo }, 'photo-prev')}
+      ${carImg(pic, 'photo-prev')}
       <div class="photo-btns">
-        <button type="button" class="btn small" data-photo>${icon('camera')}${photo ? 'Mudar foto' : 'Escolher foto'}</button>
-        ${photo ? '<button type="button" class="btn small ghost" data-photo-remove>Remover</button>' : ''}
+        <button type="button" class="btn small" data-photo>${icon('camera')}${pic.photo ? 'Mudar foto' : 'Escolher foto'}</button>
+        ${pic.photo ? '<button type="button" class="btn small ghost" data-photo-remove>Remover</button>' : '<small>O fundo é tirado sozinho.</small>'}
       </div>
     </div>`;
   openSheet({
@@ -1895,10 +1972,15 @@ function carForm(existing) {
         const box = form.querySelector('.photo-pick');
         const redraw = () => { box.outerHTML = photoBlock(); };
         if (e.target.closest('[data-photo]')) {
-          const data = await pickImage();
-          if (data) { photo = data.photo; thumb = data.thumb; redraw(); }
+          const file = await pickFile();
+          if (!file) return;
+          box.classList.add('wait');
+          box.querySelector('[data-photo]').textContent = 'A recortar…';
+          try { const r = await photoFrom(file, form.elements.color.value); pic = r.data; if (r.why) toast(r.why); }
+          catch { toast('Não foi possível ler esta imagem'); }
+          redraw();
         }
-        if (e.target.closest('[data-photo-remove]')) { photo = null; thumb = null; redraw(); }
+        if (e.target.closest('[data-photo-remove]')) { pic = { photo: null, photoThumb: null, cut: null, spots: null }; redraw(); }
       });
     },
     body:
@@ -1938,7 +2020,7 @@ function carForm(existing) {
       (() => {
         const on = chosenFacts(c) || (factsOf(c).length ? factsOf(c) : Object.keys(FACT_KEYS).map((k) => ({ k }))).slice(0, FACTS_PHONE).map((f) => f.k);
         return group(Object.entries(FACT_KEYS).map(([k, l]) => row(l, toggle(`fact_${k}`, on.includes(k)))).join(''),
-          `Escolhe até ${FACTS_PHONE} para o cartão do carro no iPhone. Só aparecem os que tiverem valor na ficha técnica. No iPad aparecem também os outros.`, 'No cartão do carro');
+          `Escolhe até ${FACTS_PHONE} para o separador Carro. Só aparecem os que tiverem valor na ficha técnica.`, 'Em destaque no separador Carro');
       })() +
       group(
         row('Seguradora', text('insurer', c.insurer, 'Opcional')) +
@@ -1985,8 +2067,8 @@ function carForm(existing) {
         share: form.elements.share_on ? { ...(c.share || {}), ...Object.fromEntries(['on', 'photo', 'plate', 'specs', 'km', 'consumption', 'costs']
           .map((k) => [k, form.elements['share_' + k].checked])) } : c.share
       };
-      data.photo = photo;
-      data.photoThumb = thumb;
+      if (form.querySelector('.photo-pick.wait')) { toast('Espera que a foto acabe de ser recortada'); return false; }
+      Object.assign(data, pic);
       let target;
       if (isNew) {
         target = { id: uid(), createdAt: new Date().toISOString(), ...data };
@@ -2284,19 +2366,6 @@ function chargeForm(existing) {
 }
 
 // Escolha entre abastecimento e carregamento (híbridos plug-in)
-function energyChooser() {
-  openSheet({
-    title: 'Registar',
-    body: `<div class="group">
-      <button type="button" class="row pick" data-q="fuel"><span>${tile('fuel', 'var(--fuel)')} Abastecimento</span>${icon('chevronRight', 'sm muted')}</button>
-      <button type="button" class="row pick" data-q="elec"><span>${tile('bolt', 'var(--elec)')} Carregamento</span>${icon('chevronRight', 'sm muted')}</button>
-    </div>`,
-    onMount: (form) => form.addEventListener('click', (e) => {
-      const q = e.target.closest('[data-q]')?.dataset.q;
-      if (q) (q === 'elec' ? chargeForm : fuelForm)();
-    })
-  });
-}
 
 function maintForm(existing) {
   const c = car();
@@ -2556,28 +2625,13 @@ function carPicker() {
     onMount: (form) => {
       form.addEventListener('click', (e) => {
         const p = e.target.closest('[data-pick]');
-        if (p) { S.activeCarId = p.dataset.pick; closeSheet(); commit(); }
+        if (p) { S.activeCarId = p.dataset.pick; closeSheet(); scene.setOpen(false); $('#scroller').scrollTop = 0; enterMotion(); commit(); }
         if (e.target.closest('[data-goto-profile]')) { closeSheet(); goto('profile'); }
       });
     }
   });
 }
 
-// No separador Manutenção, o + pergunta se é uma manutenção ou outra despesa
-function maintChooser() {
-  openSheet({
-    title: 'Adicionar',
-    body: `<div class="group">
-      <button type="button" class="row pick" data-q="maint"><span>${tile('wrench', 'var(--maint)')} Manutenção</span>${icon('chevronRight', 'sm muted')}</button>
-      <button type="button" class="row pick" data-q="exp"><span>${tile('euro', EXP_COLOR)} Outra despesa</span>${icon('chevronRight', 'sm muted')}</button>
-    </div>
-    <p class="group-foot">Outras despesas: portagens, estacionamento, lavagens, seguro, IUC, multas… Entram no custo total e no custo por km.</p>`,
-    onMount: (form) => form.addEventListener('click', (e) => {
-      const q = e.target.closest('[data-q]')?.dataset.q;
-      if (q) (q === 'exp' ? expenseForm : maintForm)();
-    })
-  });
-}
 
 function expenseForm(existing) {
   const c = existing ? carById(existing.carId) || car() : car();
@@ -2613,21 +2667,19 @@ function expenseForm(existing) {
   });
 }
 
-function quickAdd() {
-  openSheet({
-    title: 'Adicionar',
-    body: `<div class="group">
-      ${usesFuel(car()) ? `<button type="button" class="row pick" data-q="fuel"><span>${tile('fuel', 'var(--fuel)')} Abastecimento</span>${icon('chevronRight', 'sm muted')}</button>` : ''}
-      ${usesElec(car()) ? `<button type="button" class="row pick" data-q="elec"><span>${tile('bolt', 'var(--elec)')} Carregamento</span>${icon('chevronRight', 'sm muted')}</button>` : ''}
-      <button type="button" class="row pick" data-q="maint"><span>${tile('wrench', 'var(--maint)')} Manutenção</span>${icon('chevronRight', 'sm muted')}</button>
-      <button type="button" class="row pick" data-q="exp"><span>${tile('euro', EXP_COLOR)} Outra despesa</span>${icon('chevronRight', 'sm muted')}</button>
-      <button type="button" class="row pick" data-q="rem"><span>${menuTile('bell')} Lembrete</span>${icon('chevronRight', 'sm muted')}</button>
-    </div>`,
-    onMount: (form) => form.addEventListener('click', (e) => {
-      const q = e.target.closest('[data-q]')?.dataset.q;
-      if (q) ({ fuel: fuelForm, elec: chargeForm, maint: maintForm, exp: expenseForm, rem: remForm })[q]();
-    })
-  });
+// O que o + oferece em cada separador; com uma só hipótese abre logo o formulário
+const ADD = {
+  fuel: ['Abastecimento', 'fuel', () => fuelForm()], elec: ['Carregamento', 'bolt', () => chargeForm()], maint: ['Manutenção', 'wrench', () => maintForm()],
+  exp: ['Outra despesa', 'euro', () => expenseForm()], rem: ['Lembrete', 'bell', () => remForm()], km: ['Quilómetros', 'gauge', () => odoForm(car())]
+};
+function addMenu() {
+  const c = car();
+  if (!c || ui.tab === 'profile') return carForm();
+  const energy = [usesFuel(c) && 'fuel', usesElec(c) && 'elec'].filter(Boolean);
+  const ids = { car: [...energy, 'maint', 'exp', 'rem', 'km'], fuel: energy, maint: ['maint', 'exp'], rem: ['rem'] }[ui.tab];
+  if (ids.length === 1) return ADD[ids[0]][2]();
+  scene.setMenu(ids.map((id) => ({ id, label: ADD[id][0], icon: icon(ADD[id][1]) })));
+  $('#menu button').focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------
@@ -3003,7 +3055,7 @@ const SHARE_FIELDS = { photo: 'Foto', plate: 'Matrícula', specs: 'Ficha técnic
 const shareSummary = (c) => {
   const sh = shareOf(c);
   const per = Object.values(perOf(c));
-  const extra = per.length ? ` · ${per.length} ${per.length === 1 ? 'amigo à parte' : 'amigos à parte'}` : '';
+  const extra = per.length ? `, ${per.length} ${per.length === 1 ? 'amigo à parte' : 'amigos à parte'}` : '';
   if (!sh.on) return per.some((o) => o.on) ? 'Só com alguns amigos' : 'Não partilhado';
   const on = Object.entries(SHARE_FIELDS).filter(([k]) => sh[k]).map(([, l]) => l.toLowerCase());
   return (on.length ? `Partilhado: ${on.join(', ')}` : 'Partilhado: só nome e modelo') + extra;
@@ -3078,8 +3130,8 @@ function shareRow(c) {
   const fam = c.family;
   const famSub = !fam ? 'Partilha com edição: tu e a família registam no mesmo carro.'
     : fam.role === 'member' ? 'És membro: o que registares aqui fica para todos.' : 'Partilhado com edição. Toca para gerir quem pode registar.';
-  return `<h4 class="section">Amigos e família</h4>
-    <div class="card list">
+  return `${sec('Amigos e família')}
+    <div class="list">
     ${isMemberCar(c) ? '' : `<button class="item" data-action="share-car" data-id="${c.id}">${menuTile('user')}
       <span class="item-main"><b>Partilhar com amigos</b><small class="wrap">${shareSummary(c)}</small></span>
       <em class="pill ${on ? '' : 'gray'}">${on ? 'Ligado' : 'Desligado'}</em></button>`}
@@ -3476,7 +3528,7 @@ function renderFriendCars(f, cars, still = false) {
       <div class="car-hero">
         ${carImg({ photo: d.photo }, 'car-hero-img')}
         <div class="car-hero-main"><h2>${U.esc(carName(d))}</h2>
-          ${d.version || d.year ? `<small>${U.esc([d.version, d.year].filter(Boolean).join(' · '))}</small>` : ''}
+          ${d.version || d.year ? `<small>${U.esc([d.version, d.year].filter(Boolean).join(', '))}</small>` : ''}
           ${plate(d.plate, /^\d{4}-\d{2}$/.test(d.plateDate || '') ? `${d.plateDate}-01` : null)}</div>
       </div>
       <div class="kvs flat">
@@ -3498,7 +3550,7 @@ function renderFriendCars(f, cars, still = false) {
         : `<div class="card empty"><div class="empty-ico">${icon('car')}</div><h3>Nada partilhado</h3><p>${U.esc(p.display_name || '@' + p.username)} ainda não partilhou nenhum carro contigo.</p></div>`}
       ${S.cars.some((c) => !isMemberCar(c)) ? `<p class="group-head">O que ${U.esc(friendName(f))} vê dos teus carros</p>
         <div class="group">${S.cars.filter((c) => !isMemberCar(c)).map((c) => `<button type="button" class="row person" data-my-share="${c.id}">${carImg(c, 'car-thumb')}
-          <span class="person-main"><b>${U.esc(carName(c))}</b><small>${shareLine(shareFor(c, f.otherId))}${perOf(c)[f.otherId] ? ' · à parte' : ''}</small></span>${icon('chevronRight', 'sm muted')}</button>`).join('')}</div>` : ''}
+          <span class="person-main"><b>${U.esc(carName(c))}</b><small>${shareLine(shareFor(c, f.otherId))}${perOf(c)[f.otherId] ? ', à parte' : ''}</small></span>${icon('chevronRight', 'sm muted')}</button>`).join('')}</div>` : ''}
       <button type="button" class="btn danger wide" data-unfriend>Remover amigo</button>`,
     onMount: (form) => form.addEventListener('click', async (e) => {
       if (e.target.closest('[data-back]')) friendsSheet(true);
@@ -3574,26 +3626,18 @@ function recapData(year) {
 }
 
 // Novidades da versão: aparece uma vez; depois de aberto ou fechado não volta
-const NEWS_VER = '3.0';
+const NEWS_VER = '5.0';
 const NEWS = [
-  ['euro', EXP_COLOR, 'Outras despesas', 'Portagens, estacionamento, lavagens, seguro, IUC, multas… Entram no custo total e no custo por km. Toca em + na Manutenção.'],
-  ['receipt', '#A9B2C0', 'Fotos das faturas', 'Em cada manutenção podes guardar fotos das faturas, na tua conta.'],
-  ['oilcan', '#E2B25E', 'Lembretes por quilómetros', 'Óleo, pneus, correia ou revisão “aos X km”. A app avisa quando faltarem 1000 km e avança sozinha quando registas a manutenção.'],
-  ['gauge', '#3DBACB', 'Autonomia, previsão e postos', 'Em Consumos: quantos km dá um depósito, quanto vais gastar este mês e qual o posto mais barato para ti.'],
-  ['users', '#EE8F52', 'Carro de família', 'Partilha um carro com edição: tu e a família registam no mesmo carro. No separador Carro → Amigos e família.'],
-  ['print', '#35C08E', 'Relatório para venda', 'Um PDF com o histórico do carro para mostrar a quem o compra.'],
-  ['table', '#5B9BF8', 'Exportar para Excel', 'Todos os registos numa tabela, em Perfil → Cópia de segurança.']
+  ['car', 'O teu carro é a app', 'A câmara vai ao depósito nos Consumos, à roda na Manutenção e ao para-brisas nos Lembretes. Arrasta o carro para o rodar.'],
+  ['cutout', 'Recorta o carro sozinha', 'Escolhe uma foto e a Vitas tira o fundo, no telemóvel. Está em Carro, no fim da página, em Foto do carro.'],
+  ['lamp', 'Modo claro e escuro', 'O botão dos faróis, em cima, troca entre os dois. Marca os faróis na foto para os veres acender.'],
+  ['gauge', 'Um número por separador', 'Quilómetros, litros aos 100, quanto falta para a revisão e para o próximo prazo. Toca nos quilómetros para os atualizar.'],
+  ['fuel', 'A cor diz como estás', 'Nos Consumos a parede fica verde, laranja ou vermelha conforme o que o teu carro gasta.'],
+  ['chevronDown', 'Puxa o painel para cima', 'Está lá tudo o que já tinhas: gráficos, postos, previsão, categorias, histórico, família e relatório.']
 ];
 function newsBanner() {
   if (!S.cars.length || S.settings.newsSeen === NEWS_VER) return '';
-  return `<div class="card recap-banner news-banner">
-    <button class="recap-open" data-action="news">
-      <span class="recap-badge">${NEWS_VER}</span>
-      <span><b>Novidades da Vitas ${NEWS_VER}</b><small>Despesas, faturas, lembretes por km, carro de família e mais.</small></span>
-      ${icon('chevronRight', 'sm')}
-    </button>
-    <button class="recap-x" data-action="news-hide" aria-label="Fechar">×</button>
-  </div>`;
+  return notice('news', `Novidades da Vitas ${NEWS_VER}`, 'O que mudou e onde ficou cada coisa.', '', 'news-hide');
 }
 function newsSheet() {
   S.settings.newsSeen = NEWS_VER;
@@ -3601,7 +3645,7 @@ function newsSheet() {
   render();
   openSheet({
     title: `Novidades ${NEWS_VER}`,
-    body: `<div class="group">${NEWS.map(([ic, col, t, d]) => `<div class="row news-row">${tile(ic, col)}<span><b>${t}</b><small>${d}</small></span></div>`).join('')}</div>`
+    body: `<div class="group">${NEWS.map(([ic, t, d]) => `<div class="row news-row">${tile(ic, 'var(--acc-t)')}<span><b>${t}</b><small>${d}</small></span></div>`).join('')}</div>`
   });
 }
 
@@ -3609,14 +3653,7 @@ function recapBanner() {
   const y = recapYear();
   // Some depois de o recap ser visto (ou escondido); continua disponível no Perfil
   if (!y || S.settings.recapHidden === y || S.settings.recapSeen === y || !recapData(y)) return '';
-  return `<div class="card recap-banner">
-    <button class="recap-open" data-action="recap">
-      <span class="recap-badge">${y}</span>
-      <span><b>O teu ${y} na Vitas</b><small>Quilómetros, gastos e curiosidades do teu ano.</small></span>
-      ${icon('chevronRight', 'sm')}
-    </button>
-    <button class="recap-x" data-action="recap-hide" aria-label="Esconder">×</button>
-  </div>`;
+  return notice('recap', `O teu ${y} na Vitas`, 'Quilómetros, gastos e curiosidades do teu ano.', '', 'recap-hide');
 }
 
 const MESES_NOME = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -3641,7 +3678,7 @@ function recapSheet(year = recapYear() || new Date().getFullYear()) {
       <p><b>${U.eur(r.elecSpent)}</b> em ${r.charges} carregamento${r.charges === 1 ? '' : 's'}.</p>`) : '',
     r.perCar.some((x) => x.avg != null || x.avgE != null) ? slide('g5', `<small>Consumo médio</small>
       ${r.perCar.filter((x) => x.avg != null || x.avgE != null).map((x) => `<div class="recap-row"><b>${U.esc(carName(x.c))}</b>
-        <span>${[x.avg != null ? `${x.est ? '≈ ' : ''}${U.num(x.avg, 1)} L/100` : '', x.avgE != null ? `${U.num(x.avgE, 1)} kWh/100` : ''].filter(Boolean).join(' · ')}</span></div>`).join('')}`) : '',
+        <span>${[x.avg != null ? `${x.est ? '≈ ' : ''}${U.num(x.avg, 1)} L/100` : '', x.avgE != null ? `${U.num(x.avgE, 1)} kWh/100` : ''].filter(Boolean).join(', ')}</span></div>`).join('')}`) : '',
     r.maintCount ? slide('g6', `<small>Manutenção</small>${big(U.eur(r.maintSpent))}
       <p>em ${r.maintCount} intervenç${r.maintCount === 1 ? 'ão' : 'ões'}.</p>
       ${r.biggest ? `<p>A maior: <b>${U.esc(r.biggest.desc || MAINT_CATS[r.biggest.category]?.label || 'Manutenção')}</b>, ${U.eur(r.biggest.cost)}.</p>` : ''}`) : '',
@@ -3649,7 +3686,7 @@ function recapSheet(year = recapYear() || new Date().getFullYear()) {
       ${r.fav ? `<p>O teu posto favorito foi <b>${U.esc(r.fav[0])}</b>, com ${r.fav[1]} visita${r.fav[1] === 1 ? '' : 's'}.</p>` : ''}
       ${r.topMonth ? `<p>O mês mais caro foi <b>${MESES_NOME[+r.topMonth[0] - 1]}</b>, com ${U.eur(r.topMonth[1])}.</p>` : ''}`) : '',
     r.perCar.length > 1 ? slide('g2', `<small>Por carro</small>
-      ${r.perCar.map((x) => `<div class="recap-row"><b>${U.esc(carName(x.c))}</b><span>${U.eur(x.spent)}${x.km ? ` · ${U.num(x.km, 0)} km` : ''}</span></div>`).join('')}`) : '',
+      ${r.perCar.map((x) => `<div class="recap-row"><b>${U.esc(carName(x.c))}</b><span>${U.eur(x.spent)}${x.km ? `, ${U.num(x.km, 0)} km` : ''}</span></div>`).join('')}`) : '',
     slide('g8', `<small>${year} acabou</small><h3>Boa estrada em ${year + 1}!</h3>
       <p>Continua a registar os abastecimentos para o recap do próximo ano ficar ainda melhor.</p>
       <button type="button" class="btn recap-share" data-recap-share>${icon('share')}Partilhar resumo</button>`)
@@ -3726,7 +3763,7 @@ function remEvent(r) {
   return {
     id: r.id,
     date: r.dueDate,
-    title: `${remTitle(r)} · ${carName(c)}${c?.plate ? ` (${c.plate})` : ''}`,
+    title: `${remTitle(r)}, ${carName(c)}${c?.plate ? ` (${c.plate})` : ''}`,
     description: r.notes || 'Lembrete criado na app Vitas.',
     rrule: !m ? null : m % 12 === 0 ? `FREQ=YEARLY;INTERVAL=${m / 12}` : `FREQ=MONTHLY;INTERVAL=${m}`
   };
@@ -3773,7 +3810,7 @@ async function checkNotify() {
   if (!due.length) return;
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.ready.catch(() => null) : null;
   for (const r of due) {
-    const body = `${carName(carById(r.carId))} · ${remStatus(r).pill}`;
+    const body = `${carName(carById(r.carId))}, ${remStatus(r).pill}`;
     try {
       if (reg) await reg.showNotification(remTitle(r), { body, icon: 'icons/icon-192.png', tag: r.id });
       else new Notification(remTitle(r), { body });
@@ -3810,10 +3847,10 @@ async function exportCSV() {
     for (const f of fuelOf(c.id)) {
       const el = f.kind === 'elec';
       rows.push([el ? 'Carregamento' : 'Abastecimento', ...base, f.date, f.km ?? '', el ? CHARGE_TYPES[f.chargeType] || '' : f.fuelType || '',
-        f.station || '', n(f.liters), el ? 'kWh' : 'L', n(f.pricePerL, 3), n(f.total), [f.full ? 'cheio' : el ? '' : 'parcial', f.discount ? `desconto ${n(f.discount)} € ${f.discWhere === 'cartao' ? 'em cartão' : 'no preço'} (bomba ${n(f.paid)} €)` : '', f.notes].filter(Boolean).join(' · ')]);
+        f.station || '', n(f.liters), el ? 'kWh' : 'L', n(f.pricePerL, 3), n(f.total), [f.full ? 'cheio' : el ? '' : 'parcial', f.discount ? `desconto ${n(f.discount)} € ${f.discWhere === 'cartao' ? 'em cartão' : 'no preço'} (bomba ${n(f.paid)} €)` : '', f.notes].filter(Boolean).join(', ')]);
     }
     for (const m of maintOf(c.id))
-      rows.push(['Manutenção', ...base, m.date, m.km ?? '', MAINT_CATS[m.category]?.label || '', [m.desc, m.shop].filter(Boolean).join(' · '), '', '', '', n(m.cost), m.notes || '']);
+      rows.push(['Manutenção', ...base, m.date, m.km ?? '', MAINT_CATS[m.category]?.label || '', [m.desc, m.shop].filter(Boolean).join(', '), '', '', '', n(m.cost), m.notes || '']);
     for (const o of odoOf(c.id))
       rows.push(['Leitura de km', ...base, o.date, o.km, '', '', '', '', '', '', '']);
     for (const e of expOf(c.id))
@@ -3887,29 +3924,24 @@ function animateTab(tab) {
 
 function goto(tab) {
   if (!TABS[tab]) return;
+  if (scene.menuOpen) scene.setMenu(null);
   animateTab(tab);
-  const keys = Object.keys(TABS);
-  const from = keys.indexOf(ui.tab);
-  const to = keys.indexOf(tab);
+  if (tab === ui.tab) { scene.setOpen(false); return; }
   ui.tab = tab;
   ui.tabChosen = true;
-  render();
-  $('#scroller').scrollTop = 0;
-  // Transição: a página entra do lado para onde se andou na barra
-  const main = $('#main');
-  main.classList.remove('fade', 'from-right', 'from-left');
-  void main.offsetWidth;
-  main.classList.add(to > from ? 'from-right' : to < from ? 'from-left' : 'fade');
   enterMotion();
+  render();
 }
 // Os gráficos e o ponteiro só se mexem ao entrar numa página, nunca quando ela
 // é redesenhada (guardar um registo, sincronizar…)
 let enterT;
 function enterMotion() {
   const main = $('#main');
+  main.classList.remove('enter');
+  void main.offsetWidth;
   main.classList.add('enter');
   clearTimeout(enterT);
-  enterT = setTimeout(() => main.classList.remove('enter', 'fade', 'from-right', 'from-left'), 1300);
+  enterT = setTimeout(() => main.classList.remove('enter'), 1300);
 }
 
 let toastTimer;
@@ -3925,9 +3957,11 @@ const actions = {
   goto: (el) => goto(el.dataset.tab),
   'add-car': () => carForm(),
   'edit-car': (el) => carForm(carById(el.dataset.id)),
-  'car-photo': (el) => changeCarPhoto(carById(el.dataset.id)),
-  friends: () => friendsSheet(),
-  'select-car': (el) => { S.activeCarId = el.dataset.id; commit(); goto('car'); },
+  'car-photo': (el) => photoSheet(carById(el.dataset.id)),
+  'cut-car': (el) => cutExisting(carById(el.dataset.id)),
+  'keep-photo': (el) => { S.settings.keepPhoto = [...(S.settings.keepPhoto || []), el.dataset.id]; save(S); render(); toast('Podes recortar mais tarde, em Foto do carro'); },
+  theme: (el) => { S.settings.theme = el.dataset.mode; save(S); render(); },
+  'select-car': (el) => { S.activeCarId = el.dataset.id; ui.tab = 'car'; ui.tabChosen = true; enterMotion(); commit(); },
   'add-fuel': () => fuelForm(),
   'add-charge': () => chargeForm(),
   'edit-fuel': (el) => {
@@ -4002,20 +4036,33 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) { haptic(); closeSheet(); }
   if (e.target.closest('[data-delete]') && sheetDelete) { haptic('error'); sheetDelete(); }
   // botões dentro das folhas (escolhas, + fatura, etc.) e interruptores
-  else if (e.target.closest('.sheet .row.pick, .sheet [data-inv-add], .chip, .seg button, .sheet .btn')) haptic();
+  else if (e.target.closest('.sheet .row.pick, .sheet [data-inv-add], .seg button, .sheet .btn')) haptic();
 });
 document.addEventListener('change', (e) => { if (e.isTrusted && e.target.matches?.('input[type=checkbox]')) haptic(); });
 
 $('#backdrop').addEventListener('click', closeSheet);
-$('#carChip').addEventListener('click', () => { haptic(); if (S.cars.length > 1) carPicker(); else goto('car'); });
-$('#friendsBtn').addEventListener('click', () => { haptic(); friendsSheet(); });
-$('#addBtn').addEventListener('click', () => {
+$('#carChip').addEventListener('click', () => { haptic(); carPicker(); });
+$('#addBtn').addEventListener('click', () => { haptic(); if (scene.menuOpen) scene.setMenu(null); else addMenu(); });
+$('#menu').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-add]')?.dataset.add;
+  if (!id) return;
   haptic();
-  if (!car()) return carForm();
-  const c = car();
-  const addEnergy = isEV(c) ? chargeForm : isPHEV(c) ? energyChooser : fuelForm;
-  ({ car: quickAdd, fuel: addEnergy, maint: maintChooser, rem: remForm, profile: carForm })[ui.tab]();
+  scene.setMenu(null);
+  ADD[id][2]();
 });
+// Faróis: acesos é o modo escuro
+$('#lampBtn').addEventListener('click', () => {
+  haptic();
+  const dark = !isDark();
+  S.settings.theme = dark ? 'dark' : 'light';
+  save(S);
+  render();
+  const c = car();
+  if (dark && c?.cut && !safeSpots(c.spots).lights && !ui.lampTold && screenMode() === 'app') { ui.lampTold = true; toast('Marca os faróis em Foto do carro para os veres acender'); }
+});
+// Fora do menu do + (ou Escape): fecha
+document.addEventListener('click', (e) => { if (scene.menuOpen && !e.target.closest('#menu, #addBtn')) scene.setMenu(null); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (scene.menuOpen) scene.setMenu(null); else if ($('#sheet').classList.contains('open')) closeSheet(); });
 document.addEventListener('input', (e) => e.target.closest('.row')?.classList.remove('err'));
 
 // Arrastar a folha para baixo para fechar (só no telemóvel)
@@ -4078,6 +4125,17 @@ window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 S.cars.forEach((c) => bumpKm(c, recordsKm(c)));
 save(S);
 
+$('#lampBtn').innerHTML = icon('lamp');
+$('#addBtn').innerHTML = icon('plus');
+$('#chev').innerHTML = icon('chevronDown');
+const scene = createScene({
+  tabs: Object.keys(TABS),
+  onTab: (t) => { haptic(); goto(t); },
+  // tocar nos quilómetros abre o "Atualizar quilómetros"
+  onNumber: () => { if (screenMode() !== 'app' || ui.tab !== 'car') return false; odoForm(car()); return true; },
+  // tocar no carro: sinal de luzes; sem foto, abre a escolha da foto
+  onStageTap: () => { if (screenMode() === 'app' && !safePhoto(car().photo)) { photoSheet(car()); return true; } haptic(); return false; }
+});
 render();
 sync.init();
 requestPersist();
