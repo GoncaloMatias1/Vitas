@@ -4,7 +4,7 @@
 // ecrã branco ao abrir no iPhone) e, ao mesmo tempo, vai buscar a versão nova.
 // Uma versão nova (CACHE diferente) instala-se sozinha e a app recarrega-se.
 // Os dados do utilizador NÃO passam por aqui (ficam no localStorage).
-const CACHE = 'vitas-v55';
+const CACHE = 'vitas-v56';
 // O motor do recorte (15 MB) só se descarrega quando é usado e fica guardado à
 // parte, para não ter de vir outra vez em cada versão nova da app.
 const CUT = 'vitas-recorte-1';
@@ -25,7 +25,6 @@ const ASSETS = [
   './js/config.js',
   './js/vendor/supabase.js',
   './fonts/inter.woff2',
-  './img/vitara.webp',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',

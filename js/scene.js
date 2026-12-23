@@ -25,14 +25,13 @@ export function createScene({ tabs, onTab, onStageTap, onNumber }) {
     sb = parseFloat(cs.paddingBottom) || 0;
     top = pt > 24 ? pt + 2 : pt + 12;
     dock = W > H && W >= 640;
-    const wide = W >= 600;
     if (dock) {
       const w = clamp(W * .40, 330, 500);
-      P = { x: W - w - 14, w, top: Math.max(14, pt), bottom: H - Math.max(14, sb) };
+      P = { x: W - w, w, top: 0, bottom: H }; // encostado à direita
       V = P.x;
     } else {
-      const w = Math.min(W - (wide ? 40 : 20), 660);
-      P = { x: (W - w) / 2, w, top: Math.round(Math.max(H * .30, top + 150)), bottom: H - tabGap() - (st.app ? TAB_H + 10 : 0) };
+      // de um lado ao outro do ecrã; o texto acaba por cima da barra, o vidro vai até ao fundo
+      P = { x: 0, w: W, top: Math.round(Math.max(H * .30, top + 150)), bottom: H - (st.app ? tabGap() + TAB_H + 6 : 0) };
       V = W;
     }
     const tw = Math.min(V - 28, 470);
@@ -63,9 +62,11 @@ export function createScene({ tabs, onTab, onStageTap, onNumber }) {
     const car = [.5, .5, V / 2, z + (dock ? -14 : 8) - (whole * A) / 2, whole, 0];
     let c = car;
     if (stage.mode === 1) {
-      const w = V * (st.tab === 'car' || st.tab === 'profile' ? 1 : 1.12);
-      c = [.5, .5, V / 2, z + (dock ? -10 : 34) - (w * A) / 2, w, st.tab === 'car' ? 0 : .7];
-      if (dock) c[3] = Math.max(c[3], top + 40 + (w * A) / 2);
+      // foto inteira: aproxima-se da parte marcada, sem nunca mostrar o fim da foto
+      const f = { fuel: sp.tank, maint: sp.wheel, rem: sp.glass }[st.tab], w = V * (f ? 1.9 : st.tab === 'car' || st.tab === 'profile' ? 1 : 1.12);
+      if (f) c = [f[0], f[1], clamp(V / 2, V - (1 - f[0]) * w, f[0] * w), clamp(z * .70, z + 34 - (1 - f[1]) * w * A, z), w, .7];
+      else c = [.5, .5, V / 2, z + (dock ? -10 : 34) - (w * A) / 2, w, st.tab === 'car' ? 0 : .7];
+      if (dock && !f) c[3] = Math.max(c[3], top + 40 + (w * A) / 2);
     } else if (st.tab === 'profile') {
       const w = Math.min(V * .82, (z - top - 62) / A);
       c = [.5, .5, V / 2, top + 58 + (z - top - 58) / 2, Math.max(120, w), 0];
@@ -116,14 +117,14 @@ export function createScene({ tabs, onTab, onStageTap, onNumber }) {
   stage.onFrame = () => {
     const y = dock ? 0 : S.panel.x - P.top;
     panel.style.transform = `translate3d(0,${y}px,0)`;
-    panel.style.clipPath = dock ? '' : `inset(0 0 ${Math.max(0, y)}px 0 round 36px)`;
+    panel.style.clipPath = dock ? '' : `inset(0 0 ${Math.max(0, y)}px 0 round 36px 36px 0 0)`;
     const m = Math.max(0, S.menu.x), d = S.dk.x, gx = V - 14;
     const base = .95 - .39 * d, e = openness();
     stage.setGlass([
       m > .02 ? { x: gx - 46 - 194 * m, y: top + 56 * Math.min(1, m * 1.4), w: 46 + 194 * m, h: 46 + (menuH - 46) * m, r: 23 + 7 * m, tint: .93 - .27 * d } : null,
       st.app ? { x: T.x, y: T.y, w: T.w, h: TAB_H, r: 31 } : null,
-      { x: P.x, y: dock ? P.top : S.panel.x, w: P.w, h: Math.max(4, P.bottom - (dock ? P.top : S.panel.x)), r: 36, tint: base + (dock ? .16 : .16 * e) * d },
-      st.app || st.welcome ? { x: gx - (st.app ? 102 : 46), y: top, w: 46, h: 46, r: 23, shadow: .5 } : null
+      dock ? { x: P.x, y: -2, w: P.w + 60, h: H + 4, r: 36, side: 1, tint: base + .16 * d } : { x: -2, y: S.panel.x, w: W + 4, h: Math.max(4, H + 60 - S.panel.x), r: 36, tint: base + .16 * e * d },
+      st.app ? { x: gx - 102, y: top, w: 46, h: 46, r: 23, shadow: .5 } : null
     ]);
     stage.setBubble({ hw: (T.w - 8) / tabs.length / 2, y: T.y + 31 });
   };
@@ -250,16 +251,17 @@ export function createScene({ tabs, onTab, onStageTap, onNumber }) {
   let carKey = null, seq = 0;
   async function setCar(c) {
     const lights = c.spots?.lights || null;
-    const id = [c.id, c.photo?.length, c.photo?.slice(-24), c.cut?.length, c.cut?.slice(-24), c.art, JSON.stringify(lights)].join('|');
+    const id = [c.id, c.photo?.length, c.photo?.slice(-24), c.cut?.length, c.cut?.slice(-24), c.none, JSON.stringify(lights)].join('|');
     if (id === carKey) return;
     carKey = id;
     const n = ++seq;
     let src;
-    try { src = await buildCar({ id: c.id, photo: c.photo, cut: c.cut, lights, art: c.art }); }
+    try { src = await buildCar({ id: c.id, photo: c.photo, cut: c.cut, lights, none: c.none }); }
     catch { src = await buildCar({ id: c.id + ':x' }); }
     if (n !== seq) return;
     stage.setCar(src);
     if (!stage.ok) flat(src);
+    if (c.none) return aim();
     if (intro) {
       intro = false;
       aim();

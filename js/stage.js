@@ -20,7 +20,7 @@ uniform sampler2D car, num, shd;
 uniform vec2 R, fin, L1, L2;
 uniform vec4 cam;                 // foco no carro (0-1) e o sítio do ecrã onde fica
 uniform vec3 wA, wB, wO;          // cor antiga, cor nova e o círculo que a espalha
-uniform float w, A, V, dk, on, turn, lit, sweep, fade, numA, front, ink, numH, numY, mode, carA, hasL, power;
+uniform float w, A, V, dk, on, turn, lit, sweep, fade, numA, front, ink, numH, numY, mode, carA, hasL, lk, power;
 void main() {
   vec2 s = vec2(v.x, 1. - v.y) * R;
   float we = mix(3., 60., dk);
@@ -60,7 +60,7 @@ void main() {
       vec2 f = (u - fin) * vec2(1., A);
       b += a * exp(-dot(f, f) * 13.) * lit * mix(.55, 2.4, dk);
       vec2 d1 = (u - L1) * vec2(1., A), d2 = (u - L2) * vec2(1., A);
-      float m = max(smoothstep(1., .55, length(d1 / vec2(.066, .036))), smoothstep(1., .5, length(d2 / vec2(.036, .036))));
+      float m = max(smoothstep(1., .55, length(d1 / vec2(.066, .036)) / lk), smoothstep(1., .5, length(d2 / vec2(.036, .036)) / lk));
       b = mix(b, vec3(1.35, 1.28, 1.12) * (.55 + .6 * L), m * smoothstep(.16, .42, L) * on * hasL);
       float side = L1.x > .5 ? u.x : 1. - u.x;
       b += a * exp(-max(0., .52 - side) * 9.) * smoothstep(.35, .75, u.y) * on * dk * .5 * hasL;
@@ -75,6 +75,9 @@ void main() {
       vec3 b = mix(a, pow(a, vec3(1.15)) * .55, dk);
       vec2 f = (u - fin) * vec2(1., A);
       b += a * exp(-dot(f, f) * 13.) * lit * mix(.2, 1.4, dk);
+      vec2 d1 = (u - L1) * vec2(1., A), d2 = (u - L2) * vec2(1., A);
+      float m = max(smoothstep(1., .4, length(d1) / (.034 * lk)), smoothstep(1., .4, length(d2) / (.028 * lk)));
+      b = mix(b, vec3(1.3, 1.22, 1.05) * (.6 + .5 * dot(a, vec3(.33))), m * .8 * on * hasL);
       float e = smoothstep(0., .26, u.y) * smoothstep(1., .90, u.y);
       if (w < V - 4. || R.x - V > 1.) e *= smoothstep(0., .07, u.x) * smoothstep(1., .93, u.x);
       col = mix(W3, b, e * carA);
@@ -86,11 +89,12 @@ void main() {
     if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) { vec4 k = texture2D(car, vec2(q.x, 1. - q.y)); col = mix(col, mix(k.rgb, k.rgb * (.45 + .3 * lit), dk), k.a * carA); }
   }
   col = mix(col, nCol, n * front);
-  if (mode < .5 && hasL > .5) {
+  if (mode < 1.5 && hasL > .5) {
     vec2 h1 = c - vec2(L1.x + turn * .045, L1.y * A), h2 = c - vec2(L2.x + turn * .028, L2.y * A);
+    h1 /= lk; h2 /= lk; // faróis pequenos na foto têm um brilho pequeno
     float g = exp(-dot(h1, h1) * 300.) * .55 + exp(-length(h1) * 9.) * .42 + exp(-abs(h1.y) * 110.) * exp(-abs(h1.x) * 5.5) * .38;
     g += exp(-dot(h2, h2) * 420.) * .5 + exp(-length(h2) * 10.) * .36 + exp(-abs(h2.y) * 120.) * exp(-abs(h2.x) * 6.5) * .30;
-    col += vec3(1., .95, .84) * g * on * mix(.55, 1., dk) * carA;
+    col += vec3(1., .95, .84) * g * on * mix(.55, 1., dk) * carA * (mode < .5 ? 1. : .7);
   }
   gl_FragColor = vec4(min(col, 1.) * power, 1.);
 }`;
@@ -107,7 +111,7 @@ void main() {
 // Vidro. r: retângulos (x, y, largura, altura). q: (raio, tinta, sombra).
 //   0 menu do +   1 barra de separadores   2 painel   3 e 4 botões redondos
 const FS_GLASS = HP + `
-uniform sampler2D sc, bl; uniform vec2 R; uniform vec4 r[5]; uniform vec3 q[5]; uniform vec4 bub; uniform float dk, yl;
+uniform sampler2D sc, bl; uniform vec2 R; uniform vec4 r[5]; uniform vec3 q[5]; uniform vec4 bub; uniform float dk, yl, side;
 float rr(vec2 p, vec2 b, float k) { vec2 a = abs(p) - b + k; return length(max(a, 0.)) + min(max(a.x, a.y), 0.) - k; }
 vec2 uv(vec2 s) { return vec2(s.x, R.y - s.y) / R; }
 void main() {
@@ -122,7 +126,10 @@ void main() {
     if (d > 0.) { shd = max(shd, exp(-max(0., rr(p - vec2(0., 7.), h, k)) / 15.) * .26 * q[i].z); continue; }
     vec2 e = vec2(.7, 0.);
     vec2 n = normalize(vec2(rr(p + e.xy, h, k) - rr(p - e.xy, h, k), rr(p + e.yx, h, k) - rr(p - e.yx, h, k)) + 1e-5);
-    float ed = min(24., min(h.x, h.y) * .92), t = clamp(1. + d / ed, 0., 1.), bend = 1. - sqrt(max(0., 1. - t * t));
+    float ed = min(24., min(h.x, h.y) * .92), t = clamp(1. + d / ed, 0., 1.);
+    // o painel encosta aos lados do ecrã: a lente só se vê na margem que está à vista
+    if (i == 2) t *= smoothstep(84., 30., mix(p.y + h.y, p.x + h.x, side));
+    float bend = 1. - sqrt(max(0., 1. - t * t));
     vec2 o = -n * bend * ed * 1.55;
     float ca = .10 * bend;
     vec3 S;
@@ -141,7 +148,7 @@ void main() {
     else g = mix(g, tint, ta);
     g += smoothstep(.80, 1., t) * (.16 * max(0., dot(n, vec2(-.55, -.83))) + .07 * max(0., dot(n, vec2(.6, .8))));
     col = mix(col, g, smoothstep(0., -1.2, d));
-    shd = 0.;
+    shd = i == 2 ? shd * .55 : 0.;
     if (i != 0) break;
   }
   gl_FragColor = vec4(col * (1. - shd), 1.);
@@ -343,6 +350,14 @@ export function createStage(cv) {
     wake();
   }
 
+  // Tamanho dos faróis, pela distância entre os dois
+  function lampSize() {
+    if (!lights) return 1;
+    const [a, b] = lights;
+    if (b[0] < 0) return mode === 1 ? .4 : .8;
+    return Math.max(.22, Math.min(1.1, Math.hypot(a[0] - b[0], (a[1] - b[1]) * carA) / .295));
+  }
+
   // ---------- Desenhar ----------
   const bind = (i, t) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); };
   const pass = (p, f, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, w, h); gl.useProgram(p.p); };
@@ -366,7 +381,7 @@ export function createStage(cv) {
     const L = lights || [[.5, .5], [.5, .5]];
     gl.uniform2f(u.L1, ...L[0]); gl.uniform2f(u.L2, ...L[1]);
     const f1 = { w: S.w.x, A: carA, V, dk: S.dk.x, on, turn: S.turn.x, lit: S.lit.x, sweep, fade: S.fade.x, numA: Math.max(0, S.na.x), front: mode === 1 ? 1 : Math.min(1, Math.max(0, S.front.x)),
-      ink: S.ink.x, numH: nc.height / 2, numY, mode, carA: ready ? Math.min(1, Math.max(0, S.ca.x)) : 0, hasL: lights ? 1 : 0, power: Math.min(1, Math.max(0, S.pw.x)) };
+      ink: S.ink.x, numH: nc.height / 2, numY, mode, carA: ready ? Math.min(1, Math.max(0, S.ca.x)) : 0, hasL: lights ? 1 : 0, lk: lampSize(), power: Math.min(1, Math.max(0, S.pw.x)) };
     for (const k in f1) gl.uniform1f(u[k], f1[k]);
     gl.uniform2f(u.fin, ...finger);
     tri();
@@ -390,7 +405,7 @@ export function createStage(cv) {
     gl.uniform4fv(u.r, rs); gl.uniform3fv(u.q, qs);
     const vel = Math.min(18, Math.abs(S.bub.v) * .028);
     gl.uniform4f(u.bub, S.bub.x, bub.y, bub.hw + vel, 27 - vel * .42);
-    gl.uniform1f(u.dk, S.dk.x); gl.uniform1f(u.yl, S.ink.x);
+    gl.uniform1f(u.dk, S.dk.x); gl.uniform1f(u.yl, S.ink.x); gl.uniform1f(u.side, glass[2]?.side || 0);
     tri();
   }
 
@@ -501,6 +516,13 @@ export function cutCanvas(photo, alpha) {
   return fill;
 }
 
+// Foto inteira. As que são ao alto mostram só a parte do meio, para o carro não ficar minúsculo
+export function wholeCanvas(p) {
+  const w = p.naturalWidth, h = Math.min(p.naturalHeight, w * 1.15), c = mk(w, h);
+  c.getContext('2d').drawImage(p, 0, (h - p.naturalHeight) / 2);
+  return c;
+}
+
 // Sombra no chão: o espaço por baixo do carro, entre os pneus, desfocado
 function shadowCanvas(alpha) {
   const N = 256, w = 180, h = Math.max(20, Math.round(180 * (alpha.height / alpha.width)));
@@ -570,8 +592,9 @@ function drawing() {
 }
 
 const cache = new Map(); // o último carro de cada um, já preparado
-export async function buildCar({ id, photo, cut, lights, art }) {
-  const key = `${photo ? photo.length + photo.slice(-24) : art || ''}|${cut ? cut.length + cut.slice(-24) : ''}`;
+export async function buildCar({ id, photo, cut, lights, none }) {
+  if (none) return { car: mk(2, 2), shadow: null, mode: 'draw', lights: null, key: 'none' };
+  const key = `${photo ? photo.length + photo.slice(-24) : ''}|${cut ? cut.length + cut.slice(-24) : ''}`;
   let hit = cache.get(id);
   if (!hit || hit.key !== key) {
     let src;
@@ -580,18 +603,11 @@ export async function buildCar({ id, photo, cut, lights, art }) {
       const alpha = maskToAlpha(m), car = cutCanvas(p, alpha);
       src = { car, shadow: shadowCanvas(alpha), mode: 'cut' };
     } else if (photo) {
-      // foto ao alto: mostra a parte do meio, para o carro não ficar minúsculo
-      const p = await loadImg(photo), pw = p.naturalWidth, ph = Math.min(p.naturalHeight, pw * 1.15), c = mk(pw, ph);
-      c.getContext('2d').drawImage(p, 0, (ph - p.naturalHeight) / 2);
-      src = { car: c, shadow: null, mode: 'photo' };
-    } else if (art) {
-      const p = await loadImg(art), c = mk(p.naturalWidth, p.naturalHeight);
-      c.getContext('2d').drawImage(p, 0, 0);
-      src = { car: c, shadow: shadowCanvas(c), mode: 'cut' };
+      src = { car: wholeCanvas(await loadImg(photo)), shadow: null, mode: 'photo' };
     } else src = { car: drawing(), shadow: null, mode: 'draw' };
     hit = { key, src };
     cache.set(id, hit);
     if (cache.size > 3) cache.delete(cache.keys().next().value);
   }
-  return { ...hit.src, lights: cut || art ? lights || null : null, key };
+  return { ...hit.src, lights: photo ? lights || null : null, key };
 }
