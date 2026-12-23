@@ -1,11 +1,13 @@
 /* Vitas: 3D model of the Vitara. Build: see tools/README.md */
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-const M=o=>new THREE.MeshStandardMaterial(o);
-const paint=c=>new THREE.MeshPhysicalMaterial({color:c,roughness:.45,metalness:.2,clearcoat:.7,clearcoatRoughness:.15,envMapIntensity:.6});
-const glass=new THREE.MeshPhysicalMaterial({color:0x10161c,roughness:.04,metalness:.6,envMapIntensity:1.1});
+/* same recipe, same material: what shares a material is drawn in one go */
+const made=new Map();
+const M=o=>{const k=JSON.stringify(o);if(!made.has(k))made.set(k,new THREE.MeshStandardMaterial(o));return made.get(k)};
+const paint=c=>new THREE.MeshStandardMaterial({color:c,roughness:.3,metalness:.25});
 const black=M({color:0x151517,roughness:.75});
 const tyre=M({color:0x111112,roughness:.9});
 const chrome=M({color:0xd8dade,roughness:.18,metalness:1});
@@ -20,11 +22,11 @@ function add(g,geo,mat,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.s
 function box(g,w,h,d,mat,x,y,z,r=.02){
   const s=new THREE.Shape();const a=w/2,b=h/2;r=Math.min(r,a*.9,b*.9);
   s.moveTo(-a+r,-b);s.lineTo(a-r,-b);s.quadraticCurveTo(a,-b,a,-b+r);s.lineTo(a,b-r);s.quadraticCurveTo(a,b,a-r,b);s.lineTo(-a+r,b);s.quadraticCurveTo(-a,b,-a,b-r);s.lineTo(-a,-b+r);s.quadraticCurveTo(-a,-b,-a+r,-b);
-  const geo=new THREE.ExtrudeGeometry(s,{depth:Math.max(d-.02,.004),bevelEnabled:true,bevelSize:.008,bevelThickness:.01,bevelSegments:2});
+  const geo=new THREE.ExtrudeGeometry(s,{depth:Math.max(d-.02,.004),bevelEnabled:true,bevelSize:.008,bevelThickness:.01,bevelSegments:1});
   geo.translate(0,0,-Math.max(d-.02,.004)/2);return add(g,geo,mat,x,y,z)}
 /* extrude a side profile to a given width; taper(x,y) scales the width */
 function slab(g,shape,width,mat,bevel,taper){
-  const geo=new THREE.ExtrudeGeometry(shape,{depth:width-2*bevel,bevelEnabled:true,bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:6,curveSegments:24});
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:width-2*bevel,bevelEnabled:true,bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:4,curveSegments:14});
   geo.translate(0,0,-(width-2*bevel)/2);
   if(taper){const p=geo.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,p.getZ(i)*taper(p.getX(i),p.getY(i)));geo.computeVertexNormals()}
   return add(g,geo,mat)}
@@ -76,13 +78,13 @@ const sticker=(k,W,H)=>{k.strokeStyle=k.fillStyle='#f2f4f5';k.lineWidth=H*.035;k
 function wheel3(r,w){
   const g=new THREE.Group(),alloy=M({color:0xd2d5d9,roughness:.26,metalness:.92}),dark=M({color:0x1a1a1c,roughness:.6,metalness:.4});
   const prof=[[r*.66,-w/2],[r*.88,-w*.52],[r*.97,-w*.44],[r,-w*.3],[r,w*.3],[r*.97,w*.44],[r*.88,w*.52],[r*.66,w/2]].map(p=>new THREE.Vector2(...p));
-  const t=new THREE.LatheGeometry(prof,72);t.rotateX(Math.PI/2);add(g,t,tyre);
+  const t=new THREE.LatheGeometry(prof,40);t.rotateX(Math.PI/2);add(g,t,tyre);
   const groove=M({color:0x050506,roughness:1});
-  for(const z of[-.2,0,.2])add(g,new THREE.TorusGeometry(r*.999,r*.012,6,72),groove,0,0,z*w);
-  for(const q of[.76,.86])add(g,new THREE.TorusGeometry(r*q,r*.008,6,72),M({color:0x26262a,roughness:.8}),0,0,w*.515);
-  const cyl=(a,b,h,m,z,n=56,open=false)=>{const c=new THREE.CylinderGeometry(a,b,h,n,1,open);c.rotateX(Math.PI/2);return add(g,c,m,0,0,z)};
+  for(const z of[-.2,0,.2])add(g,new THREE.TorusGeometry(r*.999,r*.012,4,40),groove,0,0,z*w);
+  for(const q of[.76,.86])add(g,new THREE.TorusGeometry(r*q,r*.008,4,40),M({color:0x26262a,roughness:.8}),0,0,w*.515);
+  const cyl=(a,b,h,m,z,n=32,open=false)=>{const c=new THREE.CylinderGeometry(a,b,h,n,1,open);c.rotateX(Math.PI/2);return add(g,c,m,0,0,z)};
   cyl(r*.66,r*.66,w*.55,dark,-w*.08);
-  add(g,new THREE.TorusGeometry(r*.625,r*.042,14,72),alloy,0,0,w*.45);
+  add(g,new THREE.TorusGeometry(r*.625,r*.042,8,40),alloy,0,0,w*.45);
   /* five broad spokes that fork towards the rim, extruded as one piece */
   const sp=new THREE.Shape(),P=(a,q)=>[Math.cos(a)*r*q,Math.sin(a)*r*q];
   for(let i=0;i<5;i++){const a=i/5*Math.PI*2+Math.PI/2,n=a+Math.PI*2/5;
@@ -100,7 +102,7 @@ function vitara(){
   const DS=m=>(m.side=THREE.DoubleSide,m);
   const red_=DS(Object.assign(paint(0x850b17),{envMapIntensity:.6})),grey=DS(paint(0x59616b)),silv=DS(M({color:0xb9bbbc,roughness:.3,metalness:.78}));
   const seal=DS(M({color:0x0e0e10,roughness:.55})),top_=DS(M({color:0x24272b,roughness:.6,metalness:.2}));
-  const win=new THREE.MeshPhysicalMaterial({color:0x2a3a42,roughness:.02,metalness:.35,transparent:true,opacity:.42,side:THREE.DoubleSide,depthWrite:false,envMapIntensity:1.4});
+  const win=new THREE.MeshStandardMaterial({color:0x2a3a42,roughness:.05,metalness:.35,transparent:true,opacity:.42,depthWrite:false,envMapIntensity:1.4});
   const r=.355,R=.43,xf=1.11,xr=-1.08,W=1.55,B=1.12;
   const nose=x=>x>1.2?1-(x-1.2)*.11:1;
   const b=new THREE.Shape();underside(b,-1.50,1.70,xr,xf,.42,r,R);
@@ -114,7 +116,7 @@ function vitara(){
     for(const x of[xf,xr]){const f=new THREE.Shape();const y0=.40,a=Math.asin((y0-r)/R);
       f.moveTo(x-R-.10,y0);f.lineTo(x-R-.075,r+.20);f.quadraticCurveTo(x-R+.02,r+R+.085,x-.20,r+R+.09);f.lineTo(x+.20,r+R+.09);f.quadraticCurveTo(x+R-.02,r+R+.085,x+R+.075,r+.20);f.lineTo(x+R+.10,y0);
       f.lineTo(x+R*Math.cos(a),y0);f.absarc(x,r,R,a,Math.PI-a,false);f.lineTo(x-R-.10,y0);
-      const geo=new THREE.ExtrudeGeometry(f,{depth:.035,bevelEnabled:true,bevelSize:.012,bevelThickness:.014,bevelOffset:-.012,bevelSegments:3,curveSegments:32});
+      const geo=new THREE.ExtrudeGeometry(f,{depth:.035,bevelEnabled:true,bevelSize:.012,bevelThickness:.014,bevelOffset:-.012,bevelSegments:2,curveSegments:16});
       add(car,geo,silv,0,0,s>0?.765:-.80)}
     box(car,1.30,.085,.15,silv,.02,.41,s*.765,.025);
     box(car,1.22,.012,.01,seal,-.09,.575,s*.788,.002);
@@ -203,13 +205,27 @@ function vitara(){
     box(car,.14,.17,.21,red_,.50,1.22,s*.905,.055);box(car,.008,.13,.17,chrome,.427,1.22,s*.905,.02);box(car,.06,.06,.13,black,.55,1.17,s*.77,.02);
     for(const x of[xf,xr]){const k=wheel3(r,.245);k.position.set(x,r,s*.715);if(s<0)k.rotation.y=Math.PI;car.add(k)}
   }
-  car.userData={dist:8.4,cy:.84};return car}
+  return merged(car)}
+
+/* one mesh per material instead of one per part: about 20 draws, not 240 */
+function merged(car){
+  car.updateMatrixWorld(true);
+  const by=new Map(),out=new THREE.Group(),loose=[];
+  car.traverse(m=>{if(!m.isMesh)return;
+    if(m.material.map){loose.push(m);return}
+    let g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
+    for(const k of Object.keys(g.attributes))if(k!=='position'&&k!=='normal')g.deleteAttribute(k);
+    g.applyMatrix4(m.matrixWorld);
+    if(!by.has(m.material))by.set(m.material,[]);by.get(m.material).push(g)});
+  for(const[mat,list]of by){const m=new THREE.Mesh(mergeGeometries(list),mat);if(mat.transparent)m.renderOrder=1;out.add(m)}
+  for(const m of loose){const w=m.matrixWorld.clone();m.removeFromParent();m.matrix.copy(w);m.matrix.decompose(m.position,m.quaternion,m.scale);m.renderOrder=2;out.add(m)}
+  return out}
 
 /* ---------- viewer ---------- */
 let view=null;
 function create(){
-  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+  let ratio=Math.min(devicePixelRatio,2);renderer.setPixelRatio(ratio);renderer.toneMapping=THREE.ACESFilmicToneMapping;
   const el=renderer.domElement;
   const scene=new THREE.Scene();
   const env=()=>{const p=new THREE.PMREMGenerator(renderer);scene.environment=p.fromScene(new RoomEnvironment(),0.04).texture;p.dispose()};
@@ -226,8 +242,12 @@ function create(){
   el.style.touchAction='pan-y';
 
   /* draws only while something moves, to spare the battery */
-  let raf=0,until=0,spin=false,dist=0;
-  const frame=(t)=>{raf=0;if(!el.isConnected||document.hidden)return;
+  let raf=0,until=0,spin=false,dist=0,last=0,slow=0,seen=0;
+  /* if this phone can't keep up, draw fewer pixels rather than fewer frames */
+  const pace=(t)=>{const dt=t-last;last=t;if(dt>250)return;
+    seen++;if(dt>30)slow++;
+    if(seen>=24){if(slow>14&&ratio>1){ratio=Math.max(1,ratio-.35);renderer.setPixelRatio(ratio);fit()}seen=slow=0}};
+  const frame=(t)=>{raf=0;pace(t);if(!el.isConnected||document.hidden)return;
     if(spin&&t>until){spin=false;ctl.autoRotate=false}
     const moved=ctl.update();renderer.render(scene,camera);
     if(moved||spin)raf=requestAnimationFrame(frame)};
@@ -237,7 +257,7 @@ function create(){
   const fit=()=>{const box=el.parentElement;if(!box)return;const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;
     renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
     /* keep the whole car inside, whatever the shape of the box */
-    const tan=Math.tan(camera.fov*Math.PI/360),d=Math.max(2.35/(tan*camera.aspect),1.35/tan)+1.2;
+    const tan=Math.tan(camera.fov*Math.PI/360),d=Math.max(1.98/(tan*camera.aspect),1.24/tan)+1.2;
     const v=camera.position.clone().sub(ctl.target);
     const zoom=dist?v.length()/dist:1;dist=d;ctl.minDistance=d*.6;ctl.maxDistance=d*1.25;
     v.setLength(d*zoom);camera.position.copy(ctl.target).add(v);draw()};

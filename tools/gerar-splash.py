@@ -27,8 +27,8 @@ DEVICES = [
     (744, 1133, 2, True),  # iPad mini 6+
 ]
 OUT = 'splash'
-# As imagens de arranque são só a cor de fundo da app (cinzento claro no modo
-# claro, preto no escuro), sem nada. A app abre logo por cima com a mesma cor,
+# As imagens de arranque são só preto, a cor em que a app abre (o design 4.0 é
+# sempre escuro, por isso o modo claro usa as mesmas imagens), sem nada. A app abre logo por cima com a mesma cor,
 # por isso não há clarão nenhum.
 def main():
     links = []
@@ -36,8 +36,8 @@ def main():
         for (w, h, dpr, tablet) in DEVICES:
             orients = [('portrait', w, h)] + ([('landscape', h, w)] if tablet else [])
             for (o, vw, vh) in orients:
-                name = f"{OUT}/{scheme}-{vw*dpr}x{vh*dpr}.jpg"
-                Image.new("RGB", (vw * dpr, vh * dpr), (242, 242, 247) if scheme == 'light' else (0, 0, 0)).save(name, "JPEG", quality=80, optimize=True)
+                name = f"{OUT}/dark-{vw*dpr}x{vh*dpr}.jpg"
+                if scheme == 'dark': Image.new("RGB", (vw * dpr, vh * dpr), (0, 0, 0)).save(name, "JPEG", quality=80, optimize=True)
                 links.append(f'  <link rel="apple-touch-startup-image" href="{name}" media="screen and (device-width: {w}px) and (device-height: {h}px) and (-webkit-device-pixel-ratio: {dpr}) and (orientation: {o}) and (prefers-color-scheme: {scheme})">')
     print("\n".join(links))
 main()
