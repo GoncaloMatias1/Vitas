@@ -555,6 +555,26 @@ main.from-left { animation: from-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* na capa grande (iPhone) não encolhe a foto toda: isso fazia-a piscar a preto */
 #main .car-hero:not(.mini) .car-hero-pic:active { transform: none; }
 #main .car-hero:not(.mini) .car-hero-pic:active .cam { transform: scale(0.9); }
+/* Modelo 3D: ocupa a capa do cartão em todos os ecrãs */
+#main .car-hero.has3d { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
+.car-hero3d { position: relative; min-width: 0; }
+.car-hero3d-view { width: 100%; aspect-ratio: 4 / 3; overflow: hidden; }
+.car-hero3d-view canvas { display: block; -webkit-user-select: none; user-select: none; }
+.car-hero3d-view img { width: 100%; height: 100%; object-fit: contain; }
+.car-hero3d .cam { position: absolute; right: 12px; bottom: 12px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.car-hero3d .cam .ico { width: 17px; height: 17px; }
+#main .car-hero.has3d .car-hero-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; max-width: none; padding: 6px 16px 16px; }
+#main .car-hero.has3d .car-hero-main > h2, #main .car-hero.has3d .car-hero-main > small { grid-column: 1; }
+#main .car-hero.has3d .car-hero-main .plate { grid-column: 2; grid-row: 1 / span 2; }
+#main .car-hero.has3d .plate-hint { grid-column: 1 / -1; margin-top: 6px; }
+#main .car-hero.has3d .hero-facts { margin: -2px 10px 16px; }
+@container hero (min-width: 500px) {
+  .car-hero3d-view { aspect-ratio: 12 / 5; }
+  #main .car-hero.has3d .hero-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #main .car-hero.has3d .hero-facts { margin: 0 16px 16px; padding: 14px 0 0; max-width: none; border-left: 0; border-top: 0.5px solid var(--sep); }
+}
+.pic-box .seg { margin-top: 12px; }
+.pic-box .group { margin-top: 10px; }
 .photo-pick { display: flex; align-items: center; gap: 16px; margin-top: 12px; padding: 4px 4px 0; }
 .photo-prev { width: 84px; height: 84px; border-radius: 20px; object-fit: cover; flex: none; box-shadow: 0 6px 16px rgba(0,0,0,.12); }
 .photo-btns { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }

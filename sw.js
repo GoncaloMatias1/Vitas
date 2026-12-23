@@ -4,7 +4,7 @@
 // ecrã branco ao abrir no iPhone) e, ao mesmo tempo, vai buscar a versão nova.
 // Uma versão nova (CACHE diferente) instala-se sozinha e a app recarrega-se.
 // Os dados do utilizador NÃO passam por aqui (ficam no localStorage).
-const CACHE = 'vitas-v50';
+const CACHE = 'vitas-v51';
 const ASSETS = [
   './',
   './index.html',
@@ -18,6 +18,8 @@ const ASSETS = [
   './js/family.js',
   './js/config.js',
   './js/vendor/supabase.js',
+  './js/vendor/vitara3d.js',
+  './icons/vitara3d.png',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',

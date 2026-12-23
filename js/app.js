@@ -361,10 +361,60 @@ function plate(p, firstReg) {
 // Só aceita fotos guardadas pela própria app (imagem em base64). Assim, dados
 // vindos de outra pessoa (amigos) nunca conseguem injetar código na página.
 const safePhoto = (p) => (typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : null);
+// Modelos 3D que se podem escolher em vez da foto
+const MODELS = { vitara: { name: 'Suzuki Vitara', thumb: 'icons/vitara3d.png' } };
+const modelOf = (c) => (Object.hasOwn(MODELS, c?.model3d) ? c.model3d : null);
 const carImg = (c, cls) => {
-  const p = safePhoto(c?.photo);
-  return `<img src="${p || 'icons/icon-512.png'}" alt="" class="${cls}${p ? ' photo' : ''}">`;
+  const m = modelOf(c);
+  const p = m ? null : safePhoto(c?.photo);
+  return `<img src="${m ? MODELS[m].thumb : p || 'icons/icon-512.png'}" alt="" class="${cls}${m || p ? ' photo' : ''}">`;
 };
+
+// A matrícula desenhada no modelo é a do próprio carro, nunca está no código
+function plateFor3d(c) {
+  const raw = String(c.plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const band = /^([0-9]{4}[A-Z]{2}|[0-9]{2}[A-Z]{2}[0-9]{2})$/.test(raw) && c.firstReg
+    ? [c.firstReg.slice(2, 4), c.firstReg.slice(5, 7)] : null;
+  return { plate: c.plate ? U.fmtPlate(c.plate) : '', band };
+}
+// O 3D (cerca de 600 KB) só é carregado quando há um carro que o usa
+let model3dLib = null;
+async function mount3d() {
+  const box = document.querySelector('#main [data-model3d]');
+  if (!box) return;
+  const c = carById(box.dataset.id);
+  try {
+    model3dLib ||= await import('./vendor/vitara3d.js');
+    if (box.isConnected) model3dLib.show(box, plateFor3d(c));
+  } catch {
+    model3dLib = null;
+    if (box.isConnected) box.innerHTML = `<img src="${MODELS[modelOf(c)].thumb}" alt="">`;
+  }
+}
+
+// Escolher o que aparece no carro: uma foto ou um modelo 3D
+const modelRows = (current) => `<div class="group">${Object.entries(MODELS).map(([k, m]) => `
+  <button type="button" class="row person" data-model="${k}"><img src="${m.thumb}" alt="" class="car-thumb"><span>${m.name}</span>${current === k ? icon('check', 'accent-ico') : ''}</button>`).join('')}</div>`;
+function carPicSheet(c) {
+  const m = modelOf(c);
+  openSheet({
+    title: 'Imagem do carro',
+    body: `<div class="group"><button type="button" class="row person" data-gallery>${tile('camera', '#8E8E93')}<span>Foto da galeria</span>${!m && safePhoto(c.photo) ? icon('check', 'accent-ico') : ''}</button></div>
+      <h4 class="section">Modelo 3D</h4>${modelRows(m)}`,
+    onMount: (form) => form.addEventListener('click', async (e) => {
+      const pick = e.target.closest('[data-model]');
+      if (pick) {
+        c.model3d = pick.dataset.model;
+        c.updatedAt = Date.now();
+        closeSheet();
+        commit();
+        toast('Modelo 3D escolhido');
+      } else if (e.target.closest('[data-gallery]')) {
+        if (await changeCarPhoto(c)) closeSheet();
+      }
+    })
+  });
+}
 const split = (a, b) => `<div class="split"><div class="pane">${a}</div><div class="pane">${b}</div></div>`;
 
 function emptyState(ic, title, text, action, btn) {
@@ -857,16 +907,19 @@ function viewCar(c) {
     </div>` : '';
 
   const a = `${newsBanner()}${recapBanner()}${installBanner()}${backupBanner()}
-    <div class="card car-hero">
-      <button class="car-hero-pic" data-action="car-photo" data-id="${c.id}" aria-label="Mudar foto do carro">
+    <div class="card car-hero${modelOf(c) ? ' has3d' : ''}">
+      ${modelOf(c) ? `<div class="car-hero3d">
+        <div class="car-hero3d-view" data-model3d data-id="${c.id}" role="img" aria-label="Carro em 3D: arrasta para os lados para o rodar"></div>
+        <button class="cam" data-action="car-pic" data-id="${c.id}" aria-label="Mudar imagem do carro">${icon('camera')}</button>
+      </div>` : `<button class="car-hero-pic" data-action="car-pic" data-id="${c.id}" aria-label="Mudar imagem do carro">
         ${carImg(c, 'car-hero-img')}<span class="cam">${icon('camera')}</span>
-      </button>
+      </button>`}
       <div class="car-hero-main">
         <h2>${U.esc(carName(c))}</h2>
         ${c.version || c.year ? `<small>${U.esc([c.version, c.year].filter(Boolean).join(' · '))}</small>` : ''}
         ${plate(c.plate, c.firstReg)}
         ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
-        ${safePhoto(c.photo) && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
+        ${!modelOf(c) && safePhoto(c.photo) && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
       </div>
       ${heroFacts(c)}
     </div>
@@ -1364,7 +1417,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar conta</b></span>${icon('chevronRight', 'sm muted')}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', '#FF3B30')}<span class="item-main"><b class="red">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 3.6.3<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 3.7<br>made by Gonçalo Abreu 🇵🇹</p>`;
   return split(a, b);
 }
 
@@ -1460,6 +1513,7 @@ function render() {
   renderTabbar();
   hydrateCharts();
   balanceSplit();
+  mount3d();
 }
 
 // ------------------------------------------------------------------
@@ -1688,9 +1742,11 @@ async function changeCarPhoto(c) {
   if (!data) return;
   c.photo = data.photo;
   c.photoThumb = data.thumb;
+  c.model3d = null;
   c.updatedAt = Date.now();
   commit();
   toast('Foto atualizada');
+  return true;
 }
 
 // Data da 1.ª matrícula a partir do mês (obrigatório se houver data) e do dia (opcional).
@@ -1715,13 +1771,18 @@ function carForm(existing) {
   const isNew = !existing;
   let photo = c.photo || null;
   let thumb = c.photoThumb || null;
-  const photoBlock = () => `<div class="photo-pick">
+  let model3d = modelOf(c);
+  let picTab = model3d ? '3d' : 'photo';
+  const photoBlock = () => `<div class="pic-box">
+    <div class="seg"><button type="button" data-pic="photo" class="${picTab === 'photo' ? 'on' : ''}">Foto</button><button type="button" data-pic="3d" class="${picTab === '3d' ? 'on' : ''}">Modelo 3D</button></div>
+    ${picTab === '3d' ? modelRows(model3d) : `<div class="photo-pick">
       ${carImg({ photo }, 'photo-prev')}
       <div class="photo-btns">
         <button type="button" class="btn small" data-photo>${icon('camera')}${photo ? 'Mudar foto' : 'Escolher foto'}</button>
         ${photo ? '<button type="button" class="btn small ghost" data-photo-remove>Remover</button>' : ''}
       </div>
-    </div>`;
+    </div>`}
+  </div>`;
   openSheet({
     title: isNew ? 'Novo carro' : 'Editar carro',
     onMount: (form) => {
@@ -1745,12 +1806,21 @@ function carForm(existing) {
         if (e.target.checked && !loggedIn()) toast('Precisas de conta para partilhar com amigos');
       });
       form.addEventListener('click', async (e) => {
-        const box = form.querySelector('.photo-pick');
+        const box = form.querySelector('.pic-box');
+        const redraw = () => { box.outerHTML = photoBlock(); };
+        const tab = e.target.closest('[data-pic]');
+        if (tab) {
+          picTab = tab.dataset.pic;
+          if (picTab === 'photo') model3d = null;
+          redraw();
+        }
+        const pick = e.target.closest('[data-model]');
+        if (pick) { model3d = pick.dataset.model; redraw(); }
         if (e.target.closest('[data-photo]')) {
           const data = await pickImage();
-          if (data) { photo = data.photo; thumb = data.thumb; box.outerHTML = photoBlock(); }
+          if (data) { photo = data.photo; thumb = data.thumb; redraw(); }
         }
-        if (e.target.closest('[data-photo-remove]')) { photo = null; thumb = null; box.outerHTML = photoBlock(); }
+        if (e.target.closest('[data-photo-remove]')) { photo = null; thumb = null; redraw(); }
       });
     },
     body:
@@ -1839,6 +1909,7 @@ function carForm(existing) {
       };
       data.photo = photo;
       data.photoThumb = thumb;
+      data.model3d = model3d;
       let target;
       if (isNew) {
         target = { id: uid(), createdAt: new Date().toISOString(), ...data };
@@ -3748,6 +3819,7 @@ const actions = {
   'add-car': () => carForm(),
   'edit-car': (el) => carForm(carById(el.dataset.id)),
   'car-photo': (el) => changeCarPhoto(carById(el.dataset.id)),
+  'car-pic': (el) => carPicSheet(carById(el.dataset.id)),
   'select-car': (el) => { S.activeCarId = el.dataset.id; commit(); goto('car'); },
   'add-fuel': () => fuelForm(),
   'add-charge': () => chargeForm(),
