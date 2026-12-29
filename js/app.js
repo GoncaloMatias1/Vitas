@@ -1398,7 +1398,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar conta</b></span>${go}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 5.2.2<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 5.3<br>made by Gonçalo Abreu 🇵🇹</p>`;
 }
 
 // ------------------------------------------------------------------
@@ -1554,11 +1554,23 @@ let sheetSubmit = null;
 let sheetDelete = null;
 
 let sheetSeq = 0; // muda sempre que o conteúdo da folha muda (para não sobrepor ecrãs)
+// Com a folha aberta, o que está por trás fica fora do alcance do teclado. O foco
+// só anda sozinho para quem usa teclado: no telemóvel não muda nada.
+let byKeys = false, focusBack = null;
+// O menu só fica visível umas imagens depois de abrir: o foco espera por ele
+const menuFocus = () => { if (byKeys) setTimeout(() => { if (scene.menuOpen) $('#menu button')?.focus({ preventScroll: true }); }, 120); };
+document.addEventListener('keydown', () => { byKeys = true; }, true);
+document.addEventListener('pointerdown', () => { byKeys = false; }, true);
+const behindSheet = (off) => document.querySelectorAll('#touch, .top, #panel, #tabbar').forEach((el) => { el.inert = off; });
+
 function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete = null, onMount = null, back = false, still = false }) {
   const sheet = $('#sheet');
   sheetSeq++;
   // Se a folha já está aberta, o conteúdo novo entra a deslizar (como navegar entre ecrãs)
   const swapping = sheet.classList.contains('open');
+  if (!swapping) focusBack = document.activeElement?.closest('#menu') ? ($('#carChip').getAttribute('aria-expanded') === 'true' ? $('#carChip') : $('#addBtn')) : document.activeElement;
+  behindSheet(true);
+  sheet.setAttribute('aria-label', title.replace(/<[^>]*>/g, ''));
   sheetSubmit = onSubmit;
   sheetDelete = onDelete;
   sheet.innerHTML = `
@@ -1575,7 +1587,10 @@ function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete 
   sheet.scrollTop = 0;
   if (swapping && !still) sheet.querySelector('.sheet-form').classList.add(back ? 'swap-back' : 'swap');
   $('#backdrop').classList.add('open');
-  requestAnimationFrame(() => sheet.classList.add('open'));
+  requestAnimationFrame(() => {
+    sheet.classList.add('open');
+    if (byKeys && !sheet.contains(document.activeElement)) sheet.querySelector('.sheet-body input:not([type=file]), .sheet-body button, .sheet-body select, [data-close]')?.focus({ preventScroll: true });
+  });
   const form = $('form', sheet);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1590,6 +1605,9 @@ function openSheet({ title, body, submit = 'Guardar', onSubmit = null, onDelete 
 function closeSheet() {
   $('#sheet').classList.remove('open');
   $('#backdrop').classList.remove('open');
+  behindSheet(false);
+  if (byKeys) (focusBack?.isConnected ? focusBack : $('#addBtn')).focus({ preventScroll: true });
+  focusBack = null;
   sheetSubmit = sheetDelete = null;
 }
 
@@ -1755,11 +1773,15 @@ async function removeInvoices(paths) {
 async function deleteMyInvoices() {
   const uid = sync.state.user.id;
   const st = sb().storage.from(BUCKET);
-  const { data: dirs } = await st.list(uid, { limit: 1000 });
+  const { data: dirs, error } = await st.list(uid, { limit: 1000 });
+  if (error) throw error;
   for (const d of dirs || []) {
-    const { data: files } = await st.list(`${uid}/${d.name}`, { limit: 1000 });
+    const { data: files, error: e1 } = await st.list(`${uid}/${d.name}`, { limit: 1000 });
+    if (e1) throw e1;
     const paths = (files || []).map((f) => `${uid}/${d.name}/${f.name}`);
-    if (paths.length) await st.remove(paths);
+    if (!paths.length) continue;
+    const { error: e2 } = await st.remove(paths);
+    if (e2) throw e2;
   }
 }
 function viewInvoice(path) {
@@ -2060,6 +2082,26 @@ function carForm(existing) {
   });
 }
 
+// Os sítios mais usados, a um toque, para não ter de escrever o nome
+function placeChips(names) {
+  const n = {};
+  names.forEach((x) => { const k = (x || '').trim(); if (k) n[k] = (n[k] || 0) + 1; });
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return top.length ? `<div class="row places">${top.map(([k]) => `<button type="button" class="chip-btn" data-place="${U.esc(k)}">${U.esc(k)}</button>`).join('')}</div>` : '';
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-place]'), el = b?.closest('form')?.elements.station;
+  if (!el) return;
+  haptic();
+  el.value = b.dataset.place;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+});
+// Marca o sítio escolhido, tenha sido tocado ou escrito
+document.addEventListener('input', (e) => {
+  if (e.target.name === 'station') e.target.closest('.group').querySelectorAll('[data-place]').forEach((b) => b.classList.toggle('on', b.dataset.place === e.target.value.trim()));
+});
+
 function fuelForm(existing) {
   const c = car();
   const f = existing || {};
@@ -2075,6 +2117,7 @@ function fuelForm(existing) {
         row('Data', date('date', f.date || U.todayISO())) +
         row('Quilómetros', intIn('km', f.km, prevKm ? String(prevKm) : '0')) +
         row('Posto', text('station', f.station, 'Ex.: Galp Gaia', 'list="stations"')) +
+        (isNew ? placeChips(S.fuel.filter((x) => x.kind !== 'elec').map((x) => x.station)) : '') +
         `<datalist id="stations">${stations.map((s) => `<option value="${U.esc(s)}">`).join('')}</datalist>`,
         prevKm ? `Último registo: ${U.km(prevKm)}` : ''
       ) +
@@ -2218,6 +2261,7 @@ function chargeForm(existing) {
         row('Quilómetros', intIn('km', f.km, prevKm ? String(prevKm) : '0')) +
         row('Tipo', select('chargeType', CHARGE_TYPES, type)) +
         row('Local', text('station', f.station, 'Opcional', 'list="places"')) +
+        (isNew ? placeChips(S.fuel.filter((x) => x.kind === 'elec').map((x) => x.station)) : '') +
         `<datalist id="places">${places.map((s) => `<option value="${U.esc(s)}">`).join('')}</datalist>`,
         prevKm ? `Último registo: ${U.km(prevKm)}` : ''
       ) +
@@ -2314,7 +2358,7 @@ function maintForm(existing) {
   const added = [];
   const cats = Object.fromEntries(Object.entries(MAINT_CATS).map(([k, v]) => [k, v.label]));
   const invBlock = () => `<div class="group inv-group" data-inv>
-      ${inv.length ? `<div class="inv">${inv.map((x) => `<div class="inv-th" data-path="${U.esc(x.path)}"><img alt=""><button type="button" class="inv-x" data-inv-del="${U.esc(x.path)}" aria-label="Apagar fatura">×</button></div>`).join('')}</div>` : ''}
+      ${inv.length ? `<div class="inv">${inv.map((x) => `<div class="inv-th" data-path="${U.esc(x.path)}"><img alt="Fatura"><button type="button" class="inv-x" data-inv-del="${U.esc(x.path)}" aria-label="Apagar fatura">×</button></div>`).join('')}</div>` : ''}
       <button type="button" class="row inv-row" data-inv-add>${menuTile('camera')}<span>${inv.length ? 'Adicionar outra fatura' : 'Adicionar foto da fatura'}</span>${icon('plus', 'sm accent-ico')}</button>
     </div>`;
   const loadThumbs = (form) => form.querySelectorAll('.inv-th').forEach((el) => {
@@ -2554,7 +2598,7 @@ function markDone(r) {
 function carPicker() {
   scene.setMenu(S.cars.map((c) => `<button type="button" role="menuitem" data-pick="${c.id}">${carImg(c, 'pick-img')}<span>${U.esc(carName(c))}</span>${c.id === car()?.id ? icon('check', 'tick') : ''}</button>`).join('')
     + `<button type="button" role="menuitem" data-manage>${menuTile('car')}<span>Gerir carros</span></button>`, { rows: S.cars.length + 1, at: 'who', w: 290 });
-  $('#menu button').focus({ preventScroll: true });
+  menuFocus();
 }
 
 
@@ -2604,7 +2648,7 @@ function addMenu() {
   const ids = { car: [...energy, 'maint', 'exp', 'rem', 'km'], fuel: energy, maint: ['maint', 'exp'], rem: ['rem'] }[ui.tab];
   if (ids.length === 1) return ADD[ids[0]][2]();
   scene.setMenu(ids.map((id) => `<button type="button" role="menuitem" data-add="${id}">${menuTile(ADD[id][1])}<span>${ADD[id][0]}</span></button>`).join(''), { rows: ids.length });
-  $('#menu button').focus({ preventScroll: true });
+  menuFocus();
 }
 
 // ------------------------------------------------------------------
@@ -2832,7 +2876,8 @@ function deleteAccountSheet() {
     onSubmit: (d, form) => {
       if (d.confirm.trim().toUpperCase() !== 'APAGAR') return invalid(form, 'confirm', 'Escreve APAGAR para confirmar');
       setBusy(form, true);
-      deleteMyInvoices().catch(() => {}).then(() => sync.deleteAccount())
+      // Se as fotos das faturas não saírem, a conta fica: senão ficavam na cloud sem dono
+      deleteMyInvoices().then(() => sync.deleteAccount())
         .then(() => {
           closeSheet();
           localStorage.removeItem('vitas:guest');
@@ -3551,13 +3596,10 @@ function recapData(year) {
 }
 
 // Novidades da versão: aparece uma vez; depois de aberto ou fechado não volta
-const NEWS_VER = '5.2';
+const NEWS_VER = '5.3';
 const NEWS = [
-  ['car', 'Páginas mais arrumadas', 'O painel já vem aberto e o número de cada página está no cabeçalho, em tamanho normal.'],
-  ['camera', 'A foto fica no Carro', 'É a tua foto inteira, sem recortes. Os outros separadores ficam só com a cor deles.'],
-  ['swap', 'Troca de carro no título', 'Toca no nome, em cima, e o menu abre a partir daí, como o do +.'],
-  ['check', 'Mais movimento', 'Os números rodam, os gráficos desenham-se e os botões respondem quando lhes tocas.'],
-  ['lamp', 'Faróis', 'Marca-os na foto com dois toques e acendem no modo escuro.']
+  ['fuel', 'Postos a um toque', 'Ao registar um abastecimento, os postos onde vais mais vezes já lá estão para escolher.'],
+  ['shield', 'Política de privacidade corrigida', 'Explica agora quem vê um carro de família e onde ficam as fotos das faturas. O que a app guarda não mudou.']
 ];
 function newsBanner() {
   if (!S.cars.length || S.settings.newsSeen === NEWS_VER) return '';
@@ -4004,7 +4046,7 @@ $('#lampBtn').addEventListener('click', () => {
 });
 // Fora do menu do + (ou Escape): fecha
 document.addEventListener('click', (e) => { if (scene.menuOpen && !e.target.closest('#menu, #addBtn, #carChip')) scene.setMenu(null); });
-document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (scene.menuOpen) scene.setMenu(null); else if ($('#sheet').classList.contains('open')) closeSheet(); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (scene.menuOpen) { const who = $('#carChip').getAttribute('aria-expanded') === 'true'; scene.setMenu(null); $(who ? '#carChip' : '#addBtn').focus({ preventScroll: true }); } else if ($('#sheet').classList.contains('open')) closeSheet(); });
 document.addEventListener('input', (e) => e.target.closest('.row')?.classList.remove('err'));
 
 // Arrastar a folha para baixo para fechar (só no telemóvel)
