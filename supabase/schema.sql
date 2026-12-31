@@ -325,3 +325,26 @@ begin
   delete from auth.users where id = uid;
 end;
 $$;
+
+-- 12. Amizades e carros de família à prova de abusos (5.3.1) ---------------
+-- Quem recebe um pedido só o pode aceitar. Não pode trocar as pessoas do pedido.
+revoke update on public.friendships from authenticated;
+grant update (status) on public.friendships to authenticated;
+
+-- Um carro só pode passar a carro de família pela mão do dono: se já está na
+-- conta de outra pessoa, ou se é ela que o partilha, o pedido é recusado.
+create or replace function private.car_of_someone_else(cid text, uid uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from public.shared_cars s where s.car_id = cid and s.owner_id <> uid)
+      or exists (select 1 from public.user_data u
+                 where u.user_id <> uid and u.data->'cars' @> jsonb_build_array(jsonb_build_object('id', cid)))
+$$;
+revoke all on function private.car_of_someone_else(text, uuid) from public, anon;
+grant execute on function private.car_of_someone_else(text, uuid) to authenticated;
+drop policy if exists "criar carro de família" on public.family_cars;
+create policy "criar carro de família" on public.family_cars for insert to authenticated
+  with check (
+    owner_id = (select auth.uid())
+    and not private.car_of_someone_else(car_id, (select auth.uid()))
+  );

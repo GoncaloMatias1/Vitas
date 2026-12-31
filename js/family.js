@@ -55,6 +55,16 @@ export async function members(carId) {
   return (data || []).map((r) => r.user_id);
 }
 
+// O que vem da cloud foi escrito por outras pessoas: só entram registos deste
+// carro, com ids normais. Assim ninguém mexe nos teus outros carros.
+const okId = (id) => /^[\w-]{1,64}$/.test(String(id ?? ''));
+export function cleanRow(data, carId, S) {
+  const d = data || {}, out = { car: d.car && d.car.id === carId ? d.car : null };
+  const others = new Set(REC_KEYS.flatMap((k) => S[k].filter((x) => x.carId !== carId).map((x) => x.id)));
+  for (const k of KEYS) out[k] = (Array.isArray(d[k]) ? d[k] : []).filter((x) => x && okId(x.id) && !others.has(x.id) && (k === 'tomb' || x.carId === carId));
+  return out;
+}
+
 /**
  * Sincroniza todos os carros de família. Devolve true se mudou alguma coisa local.
  *  S     -> estado da app (é alterado aqui)
@@ -67,8 +77,11 @@ export async function syncAll(S, uid) {
   for (const row of rows) {
     seen.add(row.car_id);
     const role = row.owner_id === uid ? 'owner' : 'member';
+    // Um carro que é meu nunca se junta à linha de outra pessoa
+    const mine = S.cars.find((c) => c.id === row.car_id);
+    if (mine && role === 'member' && !(mine.family?.role === 'member' && mine.family.owner === row.owner_id)) continue;
     const local = sliceOf(S, row.car_id);
-    const merged = combine(row.data || {}, local);
+    const merged = combine(cleanRow(row.data, row.car_id, S), local);
     if (!merged.car) continue;
     // aplica localmente
     const before = JSON.stringify(norm(local));
