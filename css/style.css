@@ -26,14 +26,14 @@ body {
   --good: #00752F; --warn: #8A5200; --bad: #D3001C;
   --goodf: #00B84A; --amber: #FFB000; --badf: #FF1F3D;
   --fuel: #0A6CFF; --elec: #00B8A0; --maint: #FF6A00; --other: #00A6D6; --gray: #6C717C;
-  --bar: rgba(255, 255, 255, .56); --pill: rgba(11, 11, 13, .085); --pill-up: rgba(255, 255, 255, .34); --rim: rgba(11, 11, 13, .09); --shine: rgba(255, 255, 255, .95);
+  --bar: rgba(255, 255, 255, .26); --pill: rgba(11, 11, 13, .085); --pill-up: rgba(255, 255, 255, .34); --rim: rgba(11, 11, 13, .09); --shine: rgba(255, 255, 255, .95);
   --glass: rgba(255, 255, 255, .95); --sun: #EE9B00; --sheet: #ECEEF2; --group: rgba(255, 255, 255, .86);
 }
 body.dark {
   --ink: #fff; --inv: #0B0B0D; --muted: rgba(255, 255, 255, .72); --sep: rgba(255, 255, 255, .15); --fill: rgba(255, 255, 255, .13);
   --good: #2BE36F; --warn: #FFC02E; --bad: #FF5C6E;
   --fuel: #3D8DFF; --elec: #14D8BE; --maint: #FF7F26; --other: #22BFF0; --gray: #A3A9B5;
-  --bar: rgba(30, 30, 35, .52); --pill: rgba(255, 255, 255, .15); --pill-up: rgba(255, 255, 255, .13); --rim: rgba(255, 255, 255, .07); --shine: rgba(255, 255, 255, .34);
+  --bar: rgba(34, 34, 40, .30); --pill: rgba(255, 255, 255, .15); --pill-up: rgba(255, 255, 255, .13); --rim: rgba(255, 255, 255, .07); --shine: rgba(255, 255, 255, .34);
   --glass: rgba(26, 26, 31, .80); --sun: #FFC02E; --sheet: #17171B; --group: rgba(255, 255, 255, .085);
 }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
@@ -71,6 +71,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: l
 .top > * { position: absolute; pointer-events: auto; }
 .who { left: 0; top: 0; max-width: calc(100% - 112px); height: 32px; display: flex; align-items: center; gap: 4px; }
 .who:not(.pick) { pointer-events: none; }
+/* a zona de toque é maior do que o que se vê */
+.who.pick::after, .chip-btn::after { content: ""; position: absolute; inset: -6px -4px; } .chip-btn { position: relative; }
 .who i { display: none; } .who.pick i { display: block; height: 22px; } .who i .ico { width: 22px; height: 22px; stroke-width: 2.6; transition: transform var(--pop-t) var(--pop); }
 .who[aria-expanded="true"] i .ico { transform: rotate(180deg); }
 h1 { margin: 0; font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -.8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -273,7 +275,7 @@ p b { color: var(--ink); font-weight: 600; }
 /* Vidro neutro, igual em todas as páginas: só o separador escolhido tem cor */
 .bar-glass { position: absolute; inset: 0; border-radius: 31px; overflow: hidden; box-shadow: 0 8px 30px rgba(0, 0, 0, .16), 0 1px 5px rgba(0, 0, 0, .08); }
 /* desfoque maior do que a barra, para não perder força junto às margens */
-.bar-glass::before { content: ""; position: absolute; inset: -50px; -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); }
+.bar-glass::before { content: ""; position: absolute; inset: -50px; -webkit-backdrop-filter: blur(6px) saturate(170%); backdrop-filter: blur(6px) saturate(170%); }
 .bar-glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--bar); box-shadow: inset 0 0 0 .5px var(--rim), inset 1px 1.5px 2px -1px var(--shine), inset -1px -1.5px 2px -1px var(--shine), inset 0 0 12px var(--rim); }
 .bub { position: absolute; left: 0; top: 4px; width: calc((100% - 8px) / 5); height: 54px; border-radius: 27px; background: var(--pill); will-change: transform; transition: height .25s var(--pop), top .25s var(--pop), background .2s, box-shadow .2s; }
 /* a arrastar, a pílula levanta-se da barra */
@@ -363,6 +365,8 @@ form[data-kind="carro"] .only-moto, form[data-kind="moto"] .only-car, form[data-
 /* ---------- Avisos rápidos ---------- */
 .toast .ico { width: 19px; height: 19px; stroke-width: 3; vertical-align: -4px; margin: 0 7px 0 -3px; color: #2BE36F; } .dark .toast .ico { color: #00A040; }
 .toast { position: absolute; left: 50%; top: calc(var(--safe-t) + 12px); z-index: 50; transform: translate(-50%, -16px); opacity: 0; visibility: hidden; pointer-events: none; transition: transform var(--pop-t) var(--pop), opacity .2s, visibility 0s var(--pop-t); padding: 13px 20px; border-radius: 24px; font-size: 15px; font-weight: 600; width: max-content; max-width: calc(100vw - 32px); text-align: center; background: #111114; color: #fff; }
+.toast.act { padding: 6px 6px 6px 20px; pointer-events: auto; display: flex; align-items: center; } .toast button { margin-left: 14px; height: 40px; padding: 0 17px; border-radius: 20px; background: rgba(255, 255, 255, .2); font-weight: 700; color: inherit; } .dark .toast button { background: rgba(0, 0, 0, .1); } .toast button:active { opacity: .6; }
+.toast:not(.show) button { pointer-events: none; }
 .dark .toast { background: #fff; color: #111; } .toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; transition: transform var(--pop-t) var(--pop), opacity .2s; }
 
 /* ---------- Ecrãs iniciais ---------- */
@@ -473,3 +477,9 @@ form[data-kind="carro"] .only-moto, form[data-kind="moto"] .only-car, form[data-
   .bar-glass::before, #menu::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .bar-glass::after { background: var(--sheet); } #menu::after { inset: 0; background: var(--sheet); } .sheet { background: var(--sheet); }
 }
+
+/* Forma do que está a carregar */
+.skel > div { display: flex; align-items: center; gap: 14px; height: 72px; animation: skel 1.3s ease-in-out infinite alternate; } .skel > div:nth-child(n+2) { animation-delay: .15s; } .skel > div:nth-child(n+3) { animation-delay: .3s; }
+.skel i { width: 44px; height: 44px; border-radius: 22px; background: var(--fill); flex: none; } .skel span { flex: 1; } .skel b { display: block; height: 13px; width: 46%; border-radius: 7px; background: var(--fill); } .skel b + b { width: 68%; margin-top: 9px; }
+@keyframes skel { to { opacity: .45; } }
+p { text-wrap: pretty; }

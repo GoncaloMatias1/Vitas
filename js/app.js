@@ -289,6 +289,24 @@ function drop(kind, ids) {
   S[kind].filter((x) => set.has(x.id)).forEach((x) => S.tomb.push({ id: x.id, t, car: kind === 'cars' ? x.id : x.carId }));
   S[kind] = S[kind].filter((x) => !set.has(x.id));
 }
+// Apaga já e deixa anular durante uns segundos. O registo volta com um id novo:
+// o antigo já pode estar marcado como apagado noutro aparelho.
+const UNDO_MS = 6000;
+function dropWithUndo(kind, rec, msg, photos = []) {
+  const at = S[kind].indexOf(rec), copy = JSON.parse(JSON.stringify(rec));
+  // as fotos das faturas só saem da cloud quando já não dá para anular
+  const erase = photos.length ? setTimeout(() => removeInvoices(photos).catch(() => {}), UNDO_MS + 1500) : 0;
+  drop(kind, rec.id);
+  closeSheet();
+  commit();
+  toast(msg, false, () => {
+    clearTimeout(erase);
+    S[kind].splice(Math.max(0, at), 0, { ...copy, id: uid() });
+    commit();
+    toast('Reposto');
+  });
+}
+
 // Carros de família de outra pessoa: vivem só na tabela do carro, não na tua conta
 const isMemberCar = (c) => c?.family?.role === 'member';
 function accountData(st) {
@@ -1447,7 +1465,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar conta</b></span>${go}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 6.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 6.2<br>made by Gonçalo Abreu 🇵🇹</p>`;
 }
 
 // ------------------------------------------------------------------
@@ -2319,10 +2337,7 @@ function fuelForm(existing) {
       commit();
     },
     onDelete: isNew ? null : () => {
-      if (!confirm('Apagar este abastecimento?')) return;
-      drop('fuel', existing.id);
-      closeSheet();
-      commit();
+      dropWithUndo('fuel', existing, 'Abastecimento apagado');
     }
   });
 }
@@ -2421,10 +2436,7 @@ function chargeForm(existing) {
       commit();
     },
     onDelete: isNew ? null : () => {
-      if (!confirm('Apagar este carregamento?')) return;
-      drop('fuel', existing.id);
-      closeSheet();
-      commit();
+      dropWithUndo('fuel', existing, 'Carregamento apagado');
     }
   });
 }
@@ -2521,11 +2533,8 @@ function maintForm(existing) {
       commit();
     },
     onDelete: isNew ? null : () => {
-      if (!confirm('Apagar esta manutenção?')) return;
-      removeInvoices([...(existing.invoices || []).map((x) => x.path), ...added]).catch(() => {});
-      drop('maint', existing.id);
-      closeSheet();
-      commit();
+      if (added.length) removeInvoices(added).catch(() => {}); // as que não chegaram a ser guardadas
+      dropWithUndo('maint', existing, 'Manutenção apagada', (existing.invoices || []).map((x) => x.path));
     }
   });
 }
@@ -2636,15 +2645,27 @@ function remForm(existing, presetType) {
       commit();
     },
     onDelete: isNew ? null : () => {
-      if (!confirm('Apagar este lembrete?')) return;
-      drop('reminders', existing.id);
-      closeSheet();
-      commit();
+      dropWithUndo('reminders', existing, 'Lembrete apagado');
     }
   });
 }
 
+// Marca como feito e deixa anular: o lembrete volta à data que tinha
 function markDone(r) {
+  const c = carById(r.carId), old = JSON.stringify(r), ins = c?.insuranceDate, had = new Set(S.reminders.map((x) => x.id));
+  finishRem(r);
+  toast($('#toast').dataset.msg, true, () => {
+    const now = S.reminders.find((x) => x.id === r.id);
+    if (!now) return;
+    drop('reminders', S.reminders.filter((x) => !had.has(x.id) && x.done && x.type === r.type && x.carId === r.carId).map((x) => x.id));
+    Object.keys(now).forEach((k) => delete now[k]);
+    Object.assign(now, JSON.parse(old));
+    if (c && c.insuranceDate !== ins) c.insuranceDate = ins;
+    commit();
+    toast('Voltou a ficar por fazer', false);
+  });
+}
+function finishRem(r) {
   const c = carById(r.carId);
   if (remMode(r) === 'both') {
     const months = REPEAT_MONTHS[r.repeat];
@@ -2719,10 +2740,7 @@ function expenseForm(existing) {
       commit();
     },
     onDelete: isNew ? null : () => {
-      if (!confirm('Apagar esta despesa?')) return;
-      drop('expenses', existing.id);
-      closeSheet();
-      commit();
+      dropWithUndo('expenses', existing, 'Despesa apagada');
     }
   });
 }
@@ -3109,7 +3127,8 @@ async function refreshFriendCount(force = false) {
   } catch { /* sem rede */ }
 }
 
-const loadingBody = (txt = 'A carregar…') => `<div class="welcome"><div class="spinner"></div><p class="welcome-text">${txt}</p></div>`;
+// Enquanto carrega, mostra a forma do que vem aí
+const loadingBody = (txt) => !txt ? `<div class="skel" role="status" aria-label="A carregar">${'<div><i></i><span><b></b><b></b></span></div>'.repeat(4)}</div>` : `<div class="welcome"><div class="spinner"></div><p class="welcome-text">${txt}</p></div>`;
 const avatar = (p) => `<span class="avatar">${U.esc((p.display_name || p.username || '?').trim()[0] || '?').toUpperCase()}</span>`;
 const personLine = (p) => `<b>${U.esc(p.display_name || '@' + p.username)}</b>${p.display_name ? `<small>@${U.esc(p.username)}</small>` : ''}`;
 
@@ -3207,7 +3226,7 @@ function shareRow(c) {
 async function familySheet(c) {
   if (!loggedIn()) { toast('Cria conta ou entra para partilhares com a família'); return; }
   const uid = sync.state.user.id;
-  openSheet({ title: w(c, 'Carro de família', 'Moto de família'), body: '<div class="center"><div class="spinner"></div></div>', submit: '' });
+  openSheet({ title: w(c, 'Carro de família', 'Moto de família'), body: loadingBody(), submit: '' });
   const seq = sheetSeq;
   let friends, current = [];
   try {
@@ -4004,14 +4023,26 @@ function enterMotion() {
 }
 
 let toastTimer;
-function toast(msg, ok) {
+let toastSeq = 0;
+// undo: o que fazer se tocar em Anular (fica mais tempo à vista)
+function toast(msg, ok, undo) {
   const t = $('#toast');
+  t.dataset.msg = msg;
   t.textContent = msg;
+  t.classList.toggle('act', !!undo);
+  if (undo) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Anular';
+    b.addEventListener('click', () => { haptic(); undo(); }, { once: true });
+    t.append(b);
+  }
+  const id = ++toastSeq;
   t.classList.add('show');
   // o commit() costuma vir logo a seguir: espera por ele para saber se guardou
-  Promise.resolve().then(() => { if (ok ?? performance.now() - lastSave < 400) t.insertAdjacentHTML('afterbegin', icon('check', 'tick')); });
+  Promise.resolve().then(() => { if (id === toastSeq && (ok ?? performance.now() - lastSave < 400)) t.insertAdjacentHTML('afterbegin', icon('check', 'tick')); });
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+  toastTimer = setTimeout(() => t.classList.remove('show'), undo ? UNDO_MS : 2400);
 }
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4141,6 +4172,20 @@ $('#lampBtn').addEventListener('click', () => {
 document.addEventListener('click', (e) => { if (scene.menuOpen && !e.target.closest('#menu, #addBtn, #carChip')) scene.setMenu(null); });
 document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (scene.menuOpen) { const who = $('#carChip').getAttribute('aria-expanded') === 'true'; scene.setMenu(null); $(who ? '#carChip' : '#addBtn').focus({ preventScroll: true }); } else if ($('#sheet').classList.contains('open')) closeSheet(); });
 document.addEventListener('input', (e) => e.target.closest('.row')?.classList.remove('err'));
+
+// Android: o gesto de recuar fecha a folha ou o menu, em vez de sair da app
+if ('CloseWatcher' in window) {
+  const watch = (el, cls, close) => {
+    let w = null;
+    new MutationObserver(() => {
+      const on = el.classList.contains(cls);
+      if (on && !w) { w = new CloseWatcher(); w.onclose = () => { w = null; if (el.classList.contains(cls)) close(); }; }
+      else if (!on && w) { w.destroy(); w = null; }
+    }).observe(el, { attributes: true, attributeFilter: ['class'] });
+  };
+  watch($('#sheet'), 'open', closeSheet);
+  watch($('#menu'), 'on', () => scene.setMenu(null));
+}
 
 // Arrastar a folha para baixo para fechar (só no telemóvel)
 (() => {
