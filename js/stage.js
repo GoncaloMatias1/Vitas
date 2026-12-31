@@ -8,7 +8,7 @@
 // com a app parada, o gasto é zero.
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const GLASS = 4;        // painéis de vidro no máximo
+const GLASS = 3;        // painéis de vidro no máximo
 
 const VS = 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
 const HP = 'precision highp float;varying vec2 v;';
@@ -63,16 +63,18 @@ void main() {
 }`;
 
 // Vidro. r: retângulos (x, y, largura, altura). q: (raio, tinta, sombra).
-//   0 menu   1 barra de separadores   2 painel   3 botão dos faróis
+//   0 livre   1 painel   2 botão dos faróis
+// Os menus e a barra de separadores têm vidro da página (CSS), porque passam por
+// cima do texto do painel.
 const FS_GLASS = HP + `
-uniform sampler2D sc, bl; uniform vec2 R; uniform vec4 r[4]; uniform vec3 q[4]; uniform vec4 bub; uniform float dk, yl, side; uniform vec3 wl;
+uniform sampler2D sc, bl; uniform vec2 R; uniform vec4 r[3]; uniform vec3 q[3]; uniform float dk, side;
 float rr(vec2 p, vec2 b, float k) { vec2 a = abs(p) - b + k; return length(max(a, 0.)) + min(max(a.x, a.y), 0.) - k; }
 vec2 uv(vec2 s) { return vec2(s.x, R.y - s.y) / R; }
 void main() {
   vec2 s = vec2(v.x, 1. - v.y) * R;
   vec3 col = texture2D(sc, v).rgb, tint = mix(vec3(1.), vec3(.055, .055, .065), dk);
   float shd = 0.;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     vec4 b = r[i];
     if (b.z < 2. || b.w < 2.) continue;
     vec2 h = b.zw * .5, p = s - b.xy - h;
@@ -82,7 +84,7 @@ void main() {
     vec2 n = normalize(vec2(rr(p + e.xy, h, k) - rr(p - e.xy, h, k), rr(p + e.yx, h, k) - rr(p - e.yx, h, k)) + 1e-5);
     float ed = min(24., min(h.x, h.y) * .92), t = clamp(1. + d / ed, 0., 1.);
     // o painel encosta aos lados do ecrã: a lente só se vê na margem que está à vista
-    if (i == 2) t *= smoothstep(84., 30., mix(p.y + h.y, p.x + h.x, side));
+    if (i == 1) t *= smoothstep(84., 30., mix(p.y + h.y, p.x + h.x, side));
     float bend = 1. - sqrt(max(0., 1. - t * t));
     vec2 o = -n * bend * ed * 1.55;
     float ca = .10 * bend;
@@ -91,20 +93,11 @@ void main() {
     vec3 g = mix(texture2D(bl, uv(s + o)).rgb, S, smoothstep(.35, 1., t) * .75);
     g = mix(vec3(dot(g, vec3(.3, .59, .11))), g, 1.3);
     float ta = q[i].y * (1. - .80 * smoothstep(.76, 1., t));
-    if (i == 1) {
-      vec2 bp = s - bub.xy;
-      float bd = rr(bp, bub.zw, min(bub.z, bub.w)), m = smoothstep(1., -1., bd), bt = clamp(1. + bd / 14., 0., 1.), b3 = bt * bt * bt;
-      vec2 bo = -normalize(bp / bub.zw + 1e-4) * (1. - sqrt(max(0., 1. - bt * bt))) * 13.;
-      g = mix(g, mix(texture2D(bl, uv(s + bo)).rgb, texture2D(sc, uv(s + bo)).rgb, .35), m * .6);
-      // a barra tem sempre a cor do separador, nunca a do que está por trás
-      vec3 wc = mix(wl * mix(.80, .97, yl), vec3(.07, .07, .08) + wl * .12, dk);
-      g = mix(g, wc, .90 * (1. - m));
-      g = mix(g, vec3(1.), m * mix(.95 - .45 * b3, .17 + .12 * b3, dk));
-    } else if (i == 3) g = mix(g, vec3(1.), .14);
+    if (i == 2) g = mix(g, vec3(1.), .14);
     else g = mix(g, tint, ta);
     g += smoothstep(.80, 1., t) * (.16 * max(0., dot(n, vec2(-.55, -.83))) + .07 * max(0., dot(n, vec2(.6, .8))));
     col = mix(col, g, smoothstep(0., -1.2, d));
-    shd = i == 2 ? shd * .55 : 0.;
+    shd = i == 1 ? shd * .55 : 0.;
     if (i != 0) break;
   }
   gl_FragColor = vec4(col * (1. - shd), 1.);
@@ -118,7 +111,7 @@ export function createStage(cv) {
   let P = null, car = null, fb = {}, lost = false, ready = false;
   let src = null, lights = null, frame = { box: [0, 0, 1, 1], band: [0, 1], dim: 0 };
   let cA = [.89, 0, .12], cB = cA, cX = 60, cY = 0;
-  let sweep = -1, flashT = 0, finger = [.5, .4], onFrame = null, glass = [], bub = { hw: 30, y: 0 };
+  let sweep = -1, flashT = 0, finger = [.5, .4], onFrame = null, glass = [];
 
   sp('panel', 600, 230, 26, .05); sp('bub', 60, 330, 25, .05); sp('menu', 0, 300, 23);
   sp('dk', 0, 60, 15); sp('on', 0, 260, 20); sp('turn', 0, 75, 9); sp('lit', 0, 90, 16);
@@ -264,11 +257,7 @@ export function createStage(cv) {
     const rs = [], qs = [];
     for (let i = 0; i < GLASS; i++) { const g = glass[i]; rs.push(...(g ? [g.x, g.y, g.w, g.h] : [0, 0, 0, 0])); qs.push(...(g ? [g.r, g.tint ?? .9, g.shadow ?? 1] : [0, 0, 0])); }
     gl.uniform4fv(u.r, rs); gl.uniform3fv(u.q, qs);
-    const vel = Math.min(18, Math.abs(S.bub.v) * .028);
-    gl.uniform4f(u.bub, S.bub.x, bub.y, bub.hw + vel, 27 - vel * .42);
-    gl.uniform1f(u.dk, S.dk.x); gl.uniform1f(u.yl, S.ink.x); gl.uniform1f(u.side, glass[2]?.side || 0);
-    const wt = Math.min(1, Math.max(0, S.wp.x));
-    gl.uniform3f(u.wl, ...cA.map((v, i) => v + (cB[i] - v) * wt));
+    gl.uniform1f(u.dk, S.dk.x); gl.uniform1f(u.side, glass[1]?.side || 0);
     tri();
   }
 
@@ -317,7 +306,6 @@ export function createStage(cv) {
     setLights(l) { lights = l; wake(); },
     setFrame(f) { frame = f; },
     setGlass(list) { glass = list; },
-    setBubble(o) { bub = o; },
     // Cor nova: espalha-se a partir de (x, y)
     setWall(c, x, y, now = false) {
       if (c.join() === cB.join()) return;

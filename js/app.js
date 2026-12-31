@@ -1447,7 +1447,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar conta</b></span>${go}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 6.0<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 6.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
 }
 
 // ------------------------------------------------------------------
@@ -1549,7 +1549,7 @@ function stageSync(mode, c) {
 function renderTabbar() {
   const bar = $('#tabbar');
   if (!bar.firstChild) {
-    bar.innerHTML = Object.entries(TABS).map(([k, t]) => `
+    bar.innerHTML = '<span class="bar-glass" aria-hidden="true"></span><i class="bub" aria-hidden="true"></i>' + Object.entries(TABS).map(([k, t]) => `
       <button class="tab" data-tab="${k}">${tabIcon(k)}<span>${t.label}</span>${k === 'rem' || k === 'profile' ? '<i class="badge" hidden></i>' : ''}</button>`).join('');
   }
   // O primeiro separador é o do veículo escolhido: carro ou moto

@@ -19,6 +19,7 @@ export function createScene({ tabs, onTab, onStageTap }) {
   const probe = document.createElement('i');
   probe.className = 'safe-probe';
   root.appendChild(probe);
+  let bub = null;
   const tabGap = () => Math.max(sb ? sb - 8 : 0, H > 800 ? 18 : 12);
   function measure() {
     W = root.clientWidth; H = root.clientHeight;
@@ -31,13 +32,14 @@ export function createScene({ tabs, onTab, onStageTap }) {
     // o texto do cabeçalho pode ter várias linhas: o painel começa sempre abaixo dele
     const raised = Math.round(top + Math.max(st.big ? 108 : 62, 34 + (st.app ? bigEl.offsetHeight : 0) + 10));
     P = dock ? { x: V, w, raised: 0, rest: 0, bottom: H }
-      : { x: 0, w: W, raised, rest: raised, bottom: H - (st.app ? tabGap() + TAB_H + 6 : 0) };
+      : { x: 0, w: W, raised, rest: raised, bottom: H };
     // a foto só aparece no separador Carro: o painel desce para a deixar ver
     if (!dock && st.app && st.photo) P.rest = Math.round(Math.max(H * .40, raised + 110));
     const tw = Math.min(V - 28, 470);
     T = { x: (V - tw) / 2, y: H - tabGap() - TAB_H, w: tw };
     root.style.setProperty('--top', top + 'px');
     root.style.setProperty('--vw', V + 'px');
+    root.style.setProperty('--gap', tabGap() + 'px'); // espaço por baixo da barra
     root.classList.toggle('dock', dock);
     Object.assign(panel.style, { left: P.x + 'px', width: P.w + 'px', top: P.raised + 'px', height: P.bottom - P.raised + 'px' });
     Object.assign(bar.style, { left: T.x + 'px', width: T.w + 'px', top: T.y + 'px' });
@@ -87,6 +89,11 @@ export function createScene({ tabs, onTab, onStageTap }) {
     panel.style.clipPath = dock ? '' : `inset(0 0 ${Math.max(0, y)}px 0 round 36px 36px 0 0)`;
     const base = .95 - .39 * d;
     stage.setFrame(photoFrame());
+    // A pílula do separador escolhido estica com a velocidade, como uma gota
+    if (st.app && bar.firstChild) {
+      const v = Math.min(18, Math.abs(S.bub.v) * .028), hw = (T.w - 8) / tabs.length / 2;
+      (bub ||= bar.querySelector('.bub')).style.transform = `translate3d(${S.bub.x - T.x - hw}px,0,0) scale(${1 + v / hw},${1 - v * .015})`;
+    }
     // o menu passa por cima do texto do painel, por isso o vidro dele é da página
     if (menu) {
       const { x, y: my, w, h } = menu.to, a = menu.from, g = (p, q) => p + (q - p) * m, s = menuEl.style;
@@ -98,11 +105,9 @@ export function createScene({ tabs, onTab, onStageTap }) {
     }
     stage.setGlass([
       null,
-      st.app ? { x: T.x, y: T.y, w: T.w, h: TAB_H, r: 31 } : null,
       dock ? { x: P.x, y: -2, w: P.w + 60, h: H + 4, r: 36, side: 1, tint: base + .16 * d } : { x: -2, y: S.panel.x, w: W + 4, h: Math.max(4, H + 60 - S.panel.x), r: 36, tint: base + .14 * d },
       st.app ? { x: V - 116, y: top, w: 46, h: 46, r: 23, shadow: .5 } : null
     ]);
-    stage.setBubble({ hw: (T.w - 8) / tabs.length / 2, y: T.y + 31 });
   };
 
   // ---------- Arrastar ----------
@@ -188,7 +193,7 @@ export function createScene({ tabs, onTab, onStageTap }) {
     // Com o painel em baixo, o conteúdo fica sempre no início
     scroller.addEventListener('scroll', () => { if (slides() && !open && !dragging && scroller.scrollTop) scroller.scrollTop = 0; }, { passive: true });
     // Teclado: ao entrar num elemento escondido, o painel sobe
-    panel.addEventListener('focusin', (e) => { if (slides() && !open && e.target.matches(':focus-visible') && e.target.getBoundingClientRect().bottom > P.bottom) setOpen(true); });
+    panel.addEventListener('focusin', (e) => { if (slides() && !open && e.target.matches(':focus-visible') && e.target.getBoundingClientRect().bottom > T.y) setOpen(true); });
   })();
 
   // ---------- Barra de separadores ----------
@@ -199,13 +204,14 @@ export function createScene({ tabs, onTab, onStageTap }) {
     bar.addEventListener('pointerdown', (e) => { d = 1; x0 = e.clientX; last = -1; try { bar.setPointerCapture(e.pointerId); } catch { /* rato já largado */ } });
     bar.addEventListener('pointermove', (e) => {
       if (!d || (d === 1 && Math.abs(e.clientX - x0) < 8)) return;
+      if (d === 1) bar.classList.add('lift');
       d = 2;
       S.bub.t = clamp(e.clientX, bubX(0), bubX(tabs.length - 1));
       mark(near(e.clientX));
       stage.wake();
     });
-    bar.addEventListener('pointerup', (e) => { if (!d) return; d = 0; mark(-1); onTab(tabs[near(e.clientX)]); S.bub.t = bubX(index()); stage.wake(); });
-    bar.addEventListener('pointercancel', () => { d = 0; mark(-1); S.bub.t = bubX(index()); stage.wake(); });
+    bar.addEventListener('pointerup', (e) => { if (!d) return; d = 0; bar.classList.remove('lift'); mark(-1); onTab(tabs[near(e.clientX)]); S.bub.t = bubX(index()); stage.wake(); });
+    bar.addEventListener('pointercancel', () => { d = 0; bar.classList.remove('lift'); mark(-1); S.bub.t = bubX(index()); stage.wake(); });
     bar.addEventListener('click', (e) => { if (e.detail === 0) { const b = e.target.closest('.tab'); if (b) onTab(b.dataset.tab); } });
   })();
 
