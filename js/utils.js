@@ -87,15 +87,20 @@ export function nextInspection(firstReg, after = todayISO(), category = 'passage
   return null;
 }
 
-// IUC: paga-se durante o mês de aniversário da matrícula.
+// IUC (Decreto-Lei n.º 161/2026): até 2026 paga-se no mês de aniversário da
+// matrícula; em 2027 em outubro; a partir de 2028 em abril (primeira ou única
+// prestação). No ano da matrícula: 30 dias depois do prazo de registo (60 dias).
 export function nextIUC(firstReg, after = todayISO()) {
   if (!firstReg) return null;
   const reg = fromISO(firstReg);
-  const a = fromISO(after);
-  let y = a.getFullYear();
-  let due = endOfMonth(y, reg.getMonth());
-  if (due < after) due = endOfMonth(y + 1, reg.getMonth());
-  return due;
+  for (let y = fromISO(after).getFullYear(), end = y + 3; y < end; y++) {
+    if (y < reg.getFullYear()) continue;
+    const due = y <= 2026 ? endOfMonth(y, reg.getMonth())
+      : y === reg.getFullYear() ? toISO(new Date(reg.getFullYear(), reg.getMonth(), reg.getDate() + 90))
+      : y === 2027 ? '2027-10-31' : `${y}-04-30`;
+    if (due >= after) return due;
+  }
+  return null;
 }
 
 // ---------- Consumos (método do atesto) ----------

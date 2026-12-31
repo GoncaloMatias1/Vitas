@@ -1,7 +1,7 @@
 {
   "name": "Vitas",
   "short_name": "Vitas",
-  "description": "Registo de consumos, manutenções e lembretes do teu carro.",
+  "description": "Registo de consumos, manutenções e lembretes do teu carro ou moto.",
   "lang": "pt-PT",
   "start_url": "./",
   "scope": "./",

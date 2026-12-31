@@ -44,6 +44,7 @@ const FUEL_TYPES = [
 // Energia do carro: combustível, híbrido plug-in (combustível + eletricidade) ou elétrico
 const CAR_FUELS = ['Gasóleo', 'Gasolina 95', 'Gasolina 98', 'GPL'];
 const CAR_ENERGY = [...CAR_FUELS, 'Híbrido plug-in', 'Elétrico'];
+const MOTO_ENERGY = ['Gasolina 95', 'Gasolina 98', 'Elétrico'];
 const CHARGE_TYPES = { casa: 'Casa', ac: 'Posto público (AC)', dc: 'Carregamento rápido (DC)', trabalho: 'Trabalho', outro: 'Outro' };
 
 const MAINT_CATS = {
@@ -51,6 +52,7 @@ const MAINT_CATS = {
   oleo: { label: 'Óleo e filtros', icon: 'oilcan', color: 'var(--sun)' },
   pneus: { label: 'Pneus', icon: 'tyre', color: 'var(--fuel)' },
   travoes: { label: 'Travões', icon: 'brake', color: 'var(--badf)' },
+  transmissao: { label: 'Kit de transmissão', icon: 'chain', color: 'var(--other)', moto: true },
   bateria: { label: 'Bateria', icon: 'battery', color: 'var(--goodf)' },
   reparacao: { label: 'Reparação', icon: 'wrench', color: 'var(--gray)' },
   outro: { label: 'Outro', icon: 'dots', color: 'var(--gray)' }
@@ -64,6 +66,7 @@ const EXP_CATS = {
   seguro: { label: 'Seguro', icon: 'shield', color: 'var(--other)' },
   iuc: { label: 'IUC', icon: 'doc', color: 'var(--fuel)' },
   inspecao: { label: 'Inspeção', icon: 'clipboard', color: 'var(--goodf)' },
+  equipamento: { label: 'Equipamento', icon: 'helmet', color: 'var(--maint)', moto: true },
   multa: { label: 'Multa', icon: 'alert', color: 'var(--badf)' },
   outro: { label: 'Outra despesa', icon: 'euro', color: 'var(--gray)' }
 };
@@ -77,12 +80,18 @@ const REM_TYPES = {
   oleo: { label: 'Mudança de óleo', icon: 'oilcan', color: 'var(--sun)' },
   pneus: { label: 'Pneus', icon: 'tyre', color: 'var(--fuel)' },
   pressao: { label: 'Pressão dos pneus', icon: 'tpms', color: 'var(--other)' },
-  correia: { label: 'Correia de distribuição', icon: 'belt', color: 'var(--gray)' },
+  correia: { label: 'Correia de distribuição', icon: 'belt', color: 'var(--gray)', car: true },
+  corrente: { label: 'Lubrificar a corrente', icon: 'drop', color: 'var(--sun)', moto: true },
+  transmissao: { label: 'Kit de transmissão', icon: 'chain', color: 'var(--other)', moto: true },
+  valvulas: { label: 'Folga das válvulas', icon: 'engine', color: 'var(--gray)', moto: true },
   outro: { label: 'Outro', icon: 'bell', color: 'var(--gray)' }
 };
 // Intervalos habituais: o que vier primeiro (km ou tempo)
 const KM_DEFAULTS = { oleo: 15000, revisao: 20000, pneus: 40000, correia: 60000 };
 const TIME_DEFAULTS = { oleo: 'yearly', revisao: 'yearly', pneus: 'y5', correia: 'y5' };
+// Nas motos os intervalos são mais curtos
+const KM_MOTO = { corrente: 800, oleo: 6000, revisao: 10000, pneus: 10000, transmissao: 25000, valvulas: 24000 };
+const TIME_MOTO = { corrente: 'monthly', oleo: 'yearly', revisao: 'yearly', pneus: 'y5', transmissao: 'y5', valvulas: 'y4' };
 
 const REPEATS = {
   none: 'Não repete',
@@ -100,6 +109,7 @@ const REPEAT_MONTHS = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, bie
 const CATEGORIES = { passageiros: 'Ligeiro de passageiros', mercadorias: 'Ligeiro de mercadorias' };
 const GEARBOX = { '': '—', manual: 'Manual', auto: 'Automática' };
 const DRIVE = { '': '—', fwd: 'Dianteira', rwd: 'Traseira', awd: '4x4 / integral' };
+const FINAL = { '': '—', corrente: 'Corrente', correia: 'Correia', cardan: 'Cardã' };
 const INS_PAY = { yearly: 'Anual', semiannual: 'Semestral', quarterly: 'Trimestral', monthly: 'Mensal' };
 
 // ------------------------------------------------------------------
@@ -108,7 +118,39 @@ const INS_PAY = { yearly: 'Anual', semiannual: 'Semestral', quarterly: 'Trimestr
 const car = () => S.cars.find((c) => c.id === S.activeCarId) || S.cars[0] || null;
 const carById = (id) => S.cars.find((c) => c.id === id) || null;
 // O nome do carro é a marca e o modelo; o campo "nome" antigo só serve de recurso para carros que não os têm
-const carName = (c) => (c ? [c.brand, c.model].filter(Boolean).join(' ') || c.name || 'Carro' : '');
+const carName = (c) => (c ? [c.brand, c.model].filter(Boolean).join(' ') || c.name || (isMoto(c) ? 'Moto' : 'Carro') : '');
+// Carro ou moto. As motos têm kind: 'moto'; os carros não têm nada (como sempre foi).
+const isMoto = (c) => c?.kind === 'moto';
+const w = (c, carro, moto) => (isMoto(c) ? moto : carro);
+const anyMoto = () => S.cars.some(isMoto);
+const kmEvery = (t, c) => (isMoto(c) ? KM_MOTO : KM_DEFAULTS)[t];
+const timeEvery = (t, c) => (isMoto(c) ? TIME_MOTO : TIME_DEFAULTS)[t] || 'yearly';
+// As opções de uma lista que fazem sentido neste veículo (e a que já lá estava)
+const kindOpts = (list, c, keep) => Object.fromEntries(Object.entries(list).filter(([k, v]) => k === keep || !(isMoto(c) ? v.car : v.moto)).map(([k, v]) => [k, v.label]));
+// Quem paga IUC: elétricos não; motos só a partir dos 120 cm³ e de 1992; carros a partir de 1981
+function paysIUC(c) {
+  const y = +(c.firstReg || '').slice(0, 4) || +c.year || null;
+  if (isEV(c)) return false;
+  if (isMoto(c)) return !(+c.cc > 0 && +c.cc < 120) && !(y && y < 1992);
+  return !(y && y < 1981);
+}
+const IUC_NOTE = 'Em 2027 o IUC paga-se em outubro. A partir de 2028 paga-se em abril, e acima de 100 € pode ser dividido em prestações. Confirma no Portal das Finanças.';
+// O IUC deixou de se pagar no mês da matrícula em 2027: acerta os lembretes que
+// a app tinha calculado pela regra antiga. As datas postas à mão ficam como estão.
+function fixIUC() {
+  let n = 0;
+  for (const r of S.reminders) {
+    if (r.type !== 'iuc' || r.done || r.dueKm || !r.dueDate || r.dueDate < '2027-01-01') continue;
+    const reg = carById(r.carId)?.firstReg;
+    if (!reg || reg.slice(0, 4) >= '2027' || reg.slice(5, 7) !== r.dueDate.slice(5, 7) || +r.dueDate.slice(8) < 28) continue;
+    const y = +r.dueDate.slice(0, 4), due = y === 2027 ? '2027-10-31' : `${y}-04-30`;
+    if (due === r.dueDate) continue;
+    r.dueDate = due;
+    if (!r.notes || r.notes.startsWith('O IUC paga-se durante')) r.notes = IUC_NOTE;
+    n++;
+  }
+  return n;
+}
 const remTitle = (r) => r.title || REM_TYPES[r.type]?.label || 'Lembrete';
 const fuelOf = (id) => S.fuel.filter((f) => f.carId === id); // abastecimentos + carregamentos
 const liquidOf = (id) => fuelOf(id).filter((f) => f.kind !== 'elec');
@@ -163,6 +205,8 @@ function refreshKmReminders() {
   }
 }
 // Texto e cor do estado de um lembrete (por data ou por km)
+// Avisa a 1000 km do fim, ou a 20% do intervalo quando ele é curto (corrente da moto)
+const kmWarn = (r) => Math.min(1000, (+r.everyKm || 5000) * .2);
 function remStatus(r) {
   if (remMode(r) === 'both') {
     const left = kmLeft(r);
@@ -172,8 +216,8 @@ function remStatus(r) {
     return {
       sub: `Aos ${U.km(r.dueKm)} ou a ${U.dateShort(r.dueDate)}`,
       pill: byKm ? (left < 0 ? `Passou ${U.km(-left)}` : `Faltam ${U.km(left)}`) : U.relDays(n),
-      cls: left < 0 || n < 0 ? 'red' : left <= 1000 || n <= 30 ? 'orange' : 'green',
-      soon: left <= 1000 || n <= 7
+      cls: left < 0 || n < 0 ? 'red' : left <= kmWarn(r) || n <= 30 ? 'orange' : 'green',
+      soon: left <= kmWarn(r) || n <= 7
     };
   }
   if (r.dueKm) {
@@ -182,8 +226,8 @@ function remStatus(r) {
     return {
       sub: `Aos ${U.km(r.dueKm)}${est && left > 0 ? `, por volta de ${U.dateShort(est)}` : ''}`,
       pill: left < 0 ? `Passou ${U.km(-left)}` : `Faltam ${U.km(left)}`,
-      cls: left < 0 ? 'red' : left <= 1000 ? 'orange' : 'green',
-      soon: left <= 1000
+      cls: left < 0 ? 'red' : left <= kmWarn(r) ? 'orange' : 'green',
+      soon: left <= kmWarn(r)
     };
   }
   const n = U.daysUntil(r.dueDate);
@@ -219,6 +263,7 @@ const sync = createSync({
     const keep = (k) => S[k].filter((x) => ids.has(x.carId));
     S = { ...S, cars: [...arr(d.cars).filter((c) => !ids.has(c.id)), ...theirs], fuel: [...arr(d.fuel), ...keep('fuel')], maint: [...arr(d.maint), ...keep('maint')],
       reminders: [...arr(d.reminders), ...keep('reminders')], expenses: [...arr(d.expenses), ...keep('expenses')], odo: [...arr(d.odo), ...keep('odo')], tomb: arr(d.tomb) };
+    fixIUC();
     scheduleFamily(500);
     if (!S.cars.some((c) => c.id === S.activeCarId)) S.activeCarId = S.cars[0]?.id || null;
     save(S);
@@ -308,7 +353,7 @@ function plateNeedsDate(c) {
 // iPhone: faixa ao estilo da App Store (rótulo, valor grande, unidade) que desliza
 // se houver mais de 3. iPad: grelha ao lado da foto.
 const FUEL_SHORT = { 'Gasolina 95': ['Gasolina', '95'], 'Gasolina 98': ['Gasolina', '98'], 'Híbrido plug-in': ['Plug-in', 'híbrido'], 'Elétrico': ['Eletricidade', ''] };
-const FACT_KEYS = { hp: 'Potência', torque: 'Binário', fuel: 'Combustível', cc: 'Cilindrada', gearbox: 'Caixa', drive: 'Tração', battery: 'Bateria', range: 'Autonomia', weight: 'Peso', seats: 'Lugares', doors: 'Portas', euro: 'Norma Euro', color: 'Cor' };
+const FACT_KEYS = { hp: 'Potência', torque: 'Binário', fuel: 'Combustível', cc: 'Cilindrada', gearbox: 'Caixa', drive: 'Tração', battery: 'Bateria', range: 'Autonomia', weight: 'Peso', seats: 'Lugares', doors: 'Portas', final: 'Transmissão', euro: 'Norma Euro', color: 'Cor' };
 const FACTS_PHONE = 4;
 function factsOf(c) {
   const num = (v, d = 0) => U.num(v, d);
@@ -320,6 +365,7 @@ function factsOf(c) {
     fuel: [c.fuel && fuel[0], fuel[1]],
     cc: [c.cc && num(c.cc), 'cm³'],
     gearbox: [c.gearbox && GEARBOX[c.gearbox], ''],
+    final: [isMoto(c) && c.final && FINAL[c.final], ''],
     drive: [drive && drive[0], drive?.[1] || ''],
     battery: [c.battery && usesElec(c) && num(c.battery, 1), 'kWh'],
     range: [c.range && usesElec(c) && num(c.range), 'km'],
@@ -366,8 +412,8 @@ function plate(p, firstReg) {
 const safePhoto = (p) => (typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : null);
 const carImg = (c, cls) => {
   const p = safePhoto(c?.photo);
-  // Sem foto: um desenho neutro de um carro
-  if (!p) return `<span class="${cls} nopic">${icon('car')}</span>`;
+  // Sem foto: um desenho neutro
+  if (!p) return `<span class="${cls} nopic">${icon(isMoto(c) ? 'moto' : 'car')}</span>`;
   return `<img src="${p}" alt="" class="${cls} photo">`;
 };
 
@@ -732,7 +778,7 @@ function authFields(login) {
 function viewAuth() {
   const login = ui.authMode === 'login';
   return `<div class="welcome">
-    <p class="lead">Regista os abastecimentos, as manutenções e os prazos do teu carro. Com conta, os dados ficam guardados e nunca se perdem.</p>
+    <p class="lead">Regista os abastecimentos, as manutenções e os prazos do teu carro ou moto. Com conta, os dados ficam guardados e nunca se perdem.</p>
     <form id="authForm" novalidate>
       ${authFields(login)}
       <button type="submit" class="btn primary wide">${login ? 'Entrar' : 'Criar conta'}</button>
@@ -749,9 +795,10 @@ function viewLoading() {
 
 function viewFirstCar() {
   return `<div class="welcome">
-    <h2>Qual é o teu carro?</h2>
-    <p class="lead">Diz a marca e o modelo, e escolhe uma foto para o ver no topo da app.</p>
-    <button class="btn primary wide" data-action="add-car">${icon('plus')}Adicionar carro</button>
+    <h2>O que conduzes?</h2>
+    <p class="lead">Diz a marca e o modelo, e escolhe uma foto para a ver no topo da app. Podes juntar mais depois.</p>
+    <button class="btn primary wide" data-action="add-car">${icon('car')}Adicionar carro</button>
+    <button class="btn primary wide" data-action="add-car" data-kind="moto">${icon('moto')}Adicionar moto</button>
     ${loggedIn()
       ? `<p class="foot">Sessão iniciada como ${U.esc(sync.state.user.email)}<br><button class="btn ghost small" data-action="logout">Terminar sessão</button></p>`
       : `<button class="btn plain wide" data-action="import">${icon('download')}Restaurar cópia de segurança</button>
@@ -793,7 +840,7 @@ function consCell(c, stF, stE) {
 
 // ---------- Prazos ----------
 // Como se diz cada prazo no meio de uma frase
-const REM_SAY = { inspecao: ['a inspeção', 'na inspeção'], iuc: ['o IUC', 'no IUC'], seguro: ['o seguro', 'no seguro'], revisao: ['a revisão', 'na revisão'], oleo: ['a mudança de óleo', 'na mudança de óleo'], pneus: ['os pneus', 'nos pneus'], pressao: ['ver a pressão dos pneus', 'na pressão dos pneus'], correia: ['a correia', 'na correia'] };
+const REM_SAY = { inspecao: ['a inspeção', 'na inspeção'], iuc: ['o IUC', 'no IUC'], corrente: ['lubrificar a corrente', 'na lubrificação da corrente'], transmissao: ['o kit de transmissão', 'no kit de transmissão'], valvulas: ['a folga das válvulas', 'na folga das válvulas'], seguro: ['o seguro', 'no seguro'], revisao: ['a revisão', 'na revisão'], oleo: ['a mudança de óleo', 'na mudança de óleo'], pneus: ['os pneus', 'nos pneus'], pressao: ['ver a pressão dos pneus', 'na pressão dos pneus'], correia: ['a correia', 'na correia'] };
 // O número que interessa num lembrete: dias ou quilómetros, o que vier primeiro
 function remCount(r) {
   const mode = remMode(r), left = r.dueKm ? kmLeft(r) : null, n = r.dueDate ? U.daysUntil(r.dueDate) : null;
@@ -831,7 +878,7 @@ function nextRem(c) {
 }
 // Prazos que todos os carros têm e que neste ainda não estão marcados
 function missingRems(c) {
-  const types = ['inspecao', ...(isEV(c) ? [] : ['iuc']), 'seguro', 'revisao'] // elétricos: isentos de IUC
+  const types = [...(isMoto(c) ? [] : ['inspecao']), ...(paysIUC(c) ? ['iuc'] : []), 'seguro', 'revisao', ...(isMoto(c) && c.final === 'corrente' ? ['corrente'] : [])] // as motos não têm inspeção periódica
     .filter((t) => !activeReminders().some((x) => x.carId === c.id && x.type === t));
   return types.length ? `${sec('Por marcar')}<div class="list">${types.map((t) => `<button class="item" data-action="add-rem" data-type="${t}">${tile(REM_TYPES[t].icon, REM_TYPES[t].color)}
       <span class="item-main"><b>${REM_TYPES[t].label}</b><small>Sem data definida</small></span><em class="pill">Definir</em></button>`).join('')}</div>` : '';
@@ -875,6 +922,7 @@ function viewCar(c) {
     kv('Binário', c.torque ? `${U.num(c.torque, 0)} Nm` : ''),
     kv('Caixa', GEARBOX[c.gearbox] && c.gearbox ? GEARBOX[c.gearbox] : ''),
     kv('Tração', DRIVE[c.drive] && c.drive ? DRIVE[c.drive] : ''),
+    kv('Transmissão', isMoto(c) && c.final ? FINAL[c.final] : ''),
     kv('Portas', c.doors),
     kv('Lugares', c.seats),
     kv('Peso', c.weight ? `${U.num(c.weight, 0)} kg` : ''),
@@ -915,21 +963,21 @@ function viewCar(c) {
   const photo = safePhoto(c.photo);
   const idText = U.esc([c.version, c.year].filter(Boolean).join(', ')), facts = heroFacts(c);
 
-  return `${photo || isMemberCar(c) ? '' : `<button class="add-photo" data-action="car-photo" data-id="${c.id}">${icon('camera')}<span><b>Põe aqui a foto do teu carro</b><small>Aparece no topo desta página.</small></span></button>`}
+  return `${photo || isMemberCar(c) ? '' : `<button class="add-photo" data-action="car-photo" data-id="${c.id}">${icon('camera')}<span><b>Põe aqui a foto ${w(c, 'do teu carro', 'da tua moto')}</b><small>Aparece no topo desta página.</small></span></button>`}
     ${nextRem(c)}
     <div class="tri">
       ${consCell(c, stF, stE)}
       ${cell('Este mês', U.eur(monthT))}
       ${cell('Por km', perKm == null ? '—' : `${U.num(perKm, 2)} €`)}
     </div>
-    ${photo && !isMemberCar(c) && !lightsOf(c) && !S.settings.noMark?.includes(c.id) ? notice('mark-car', 'Marca os faróis na foto', 'Dois toques, e acendem no modo escuro.', `data-id="${c.id}"`, 'mark-hide') : ''}
+    ${photo && !isMemberCar(c) && !lightsOf(c) && !S.settings.noMark?.includes(c.id) ? notice('mark-car', w(c, 'Marca os faróis na foto', 'Marca o farol na foto'), w(c, 'Dois toques, e acendem no modo escuro.', 'Um toque, e acende no modo escuro.'), `data-id="${c.id}"`, 'mark-hide') : ''}
     ${newsBanner()}${recapBanner()}${installBanner()}${backupBanner()}
     ${idText || c.plate || facts ? `<h3 class="car-id">${idText || 'Ficha'}${plate(c.plate, c.firstReg)}</h3>` : ''}
     ${plateNeedsDate(c) ? `<button class="plate-hint" data-action="edit-car" data-id="${c.id}">Põe o mês da 1.ª matrícula para veres o ano e o mês na matrícula</button>` : ''}
     ${photo && !c.photoThumb && !isMemberCar(c) ? `<button class="plate-hint" data-action="car-photo" data-id="${c.id}">A foto foi guardada em baixa qualidade numa versão antiga: toca aqui para a escolher de novo</button>` : ''}
     ${facts}
     ${kmCard(c)}
-    ${monthlyCard(c, ['fuel', 'elec', 'maint', 'exp'], 'Quanto o carro custa por mês')}
+    ${monthlyCard(c, ['fuel', 'elec', 'maint', 'exp'], w(c, 'Quanto o carro custa por mês', 'Quanto a moto custa por mês'))}
     ${parts.length ? `<div class="total"><span>Total gasto até hoje</span><b>${U.eur(fuelT + maintT)}</b></div>${splitBar(parts)}` : ''}
     ${shareRow(c)}
     ${sec('Detalhes')}
@@ -939,9 +987,9 @@ function viewCar(c) {
     ${activity}
     ${sec('Mais')}
     <div class="list"><button class="item" data-action="car-photo" data-id="${c.id}">${menuTile('camera')}
-      <span class="item-main"><b>Foto do carro</b><small class="wrap">${photo ? 'Muda a foto ou marca os faróis' : 'Ainda sem foto'}</small></span>${icon('chevronRight', 'sm muted')}</button>
+      <span class="item-main"><b>Foto ${w(c, 'do carro', 'da moto')}</b><small class="wrap">${photo ? w(c, 'Muda a foto ou marca os faróis', 'Muda a foto ou marca o farol') : 'Ainda sem foto'}</small></span>${icon('chevronRight', 'sm muted')}</button>
     <button class="item" data-action="report" data-id="${c.id}">${menuTile('print')}
-      <span class="item-main"><b>Relatório para venda</b><small class="wrap">PDF com o histórico do carro, para mostrar a quem o compra.</small></span>${icon('chevronRight', 'sm muted')}</button></div>`;
+      <span class="item-main"><b>Relatório para venda</b><small class="wrap">PDF com o histórico ${w(c, 'do carro, para mostrar a quem o compra', 'da moto, para mostrar a quem a compra')}.</small></span>${icon('chevronRight', 'sm muted')}</button></div>`;
 }
 
 // ------------------------------------------------------------------
@@ -1032,6 +1080,7 @@ function monthlyCard(c, kinds, title) {
 // É um bom consumo? Compara com o que é normal para um carro assim
 // (cilindrada, combustível, idade, tração e caixa). É uma referência aproximada.
 function expectedCons(c, elec) {
+  if (isMoto(c)) return elec ? 5 : (2 + 3.1 * ((+c.cc || 500) / 1000)) * (+c.year && +c.year < 2005 ? 1.15 : 1);
   if (elec) return 14 + Math.max(-2, Math.min(6, ((+c.weight || 1700) - 1600) / 250));
   const L = +c.cc > 0 ? c.cc / 1000 : null;
   const fuel = c.fuel || '';
@@ -1046,7 +1095,7 @@ function expectedCons(c, elec) {
   return e;
 }
 function consRating(c, avg, elec) {
-  const what = elec ? 'para um elétrico' : `para ${/gasóleo/i.test(c.fuel || '') ? 'um gasóleo' : /gpl/i.test(c.fuel || '') ? 'um GPL' : 'um gasolina'}${+c.cc ? ' ' + U.num(c.cc / 1000, 1) : ''}${+c.year ? ' de ' + c.year : ''}`;
+  const what = isMoto(c) ? (elec ? 'para uma moto elétrica' : `para uma moto${+c.cc ? ` de ${U.num(c.cc, 0)} cm³` : ''}`) : elec ? 'para um elétrico' : `para ${/gasóleo/i.test(c.fuel || '') ? 'um gasóleo' : /gpl/i.test(c.fuel || '') ? 'um GPL' : 'um gasolina'}${+c.cc ? ' ' + U.num(c.cc / 1000, 1) : ''}${+c.year ? ' de ' + c.year : ''}`;
   return { txt: consState(c, avg, elec)[0], sub: `O normal ${what} é cerca de ${U.num(expectedCons(c, elec), 1)}` };
 }
 
@@ -1213,7 +1262,7 @@ function viewMaint(c) {
   const exps = expOf(c.id);
   if (!list.length && !exps.length)
     return emptyState('wrench', 'Sem manutenções registadas',
-      'Regista revisões, pneus, reparações e outros custos para saberes quanto o carro te custa.',
+      'Regista revisões, pneus, reparações e outros custos para saberes quanto ' + w(c, 'o carro', 'a moto') + ' te custa.',
       'add-maint', 'Registar manutenção');
 
   const year = String(new Date().getFullYear());
@@ -1309,7 +1358,7 @@ function viewRem() {
 
   return `${active.length ? `<div class="rems">${remCard(active[0])}${active.slice(1).map(remCard).join('')}</div>
     <button class="btn plain wide" data-action="cal-all">${icon('calendar')}Adicionar todos ao Calendário</button>`
-    : '<div class="hero"><h2>Está tudo em dia</h2><p>Nenhum prazo pendente neste carro.</p></div>'}
+    : '<div class="hero"><h2>Está tudo em dia</h2><p>Nenhum prazo pendente ' + w(car(), 'neste carro', 'nesta moto') + '.</p></div>'}
   ${missingRems(car())}
   ${notif}
   ${done.length ? `<button class="more" data-action="toggle-done" aria-expanded="${ui.showDone}">Concluídos (${done.length}) ${icon('chevronRight', 'sm')}</button>
@@ -1366,11 +1415,11 @@ function viewProfile() {
   return `${loggedIn() ? `<div class="me"><span class="avatar">${U.esc(me[0]).toUpperCase()}</span><span class="item-main"><b>${U.esc(me)}</b><small class="wrap ${sync.state.status === 'error' ? 'bad' : ''}">${syncLabel()}</small></span></div>`
     : sync.configured() ? `<div class="act"><button data-action="login"><h2>Entra na tua conta</h2><p>Guarda os dados na cloud e recupera-os noutro telemóvel.</p></button><button class="btn go" data-action="login">Entrar</button></div>` : ''}
   <div class="list">${cars}
-    <button class="item" data-action="add-car">${menuTile('plus')}<span class="item-main"><b>Adicionar carro</b></span></button>
+    <button class="item" data-action="add-car">${menuTile('plus')}<span class="item-main"><b>Adicionar carro ou moto</b></span></button>
   </div>
   ${installBanner()}
   ${sync.configured() ? `${sec('Amigos')}
-  <div class="list"><button class="item" data-action="friends">${menuTile('users')}<span class="item-main"><b>Ver e comparar carros</b><small>Os carros dos teus amigos ao lado do teu</small></span>${ui.pendingFriends ? `<em class="pill red">${ui.pendingFriends} ${ui.pendingFriends === 1 ? 'pedido' : 'pedidos'}</em>` : go}</button></div>` : ''}
+  <div class="list"><button class="item" data-action="friends">${menuTile('users')}<span class="item-main"><b>Ver e comparar${anyMoto() ? '' : ' carros'}</b><small>${anyMoto() ? 'Os carros e as motos dos teus amigos ao lado dos teus' : 'Os carros dos teus amigos ao lado do teu'}</small></span>${ui.pendingFriends ? `<em class="pill red">${ui.pendingFriends} ${ui.pendingFriends === 1 ? 'pedido' : 'pedidos'}</em>` : go}</button></div>` : ''}
   ${loggedIn() ? accountSection() : ''}
   ${sec('Aspeto')}
   <div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button type="button" data-action="theme" data-mode="${k}" class="${theme === k ? 'on' : ''}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div>
@@ -1386,7 +1435,7 @@ function viewProfile() {
   ${sec('Mais')}
   <div class="list">
     ${recapYear() ? `<button class="item" data-action="recap">${menuTile('calendar')}<span class="item-main"><b>Recap ${recapYear()}</b><small>O teu ano na Vitas</small></span>${go}</button>` : ''}
-    ${car() ? `<button class="item" data-action="report" data-id="${car().id}">${menuTile('print')}<span class="item-main"><b>Relatório para venda</b><small>PDF com o histórico do carro</small></span>${go}</button>` : ''}
+    ${car() ? `<button class="item" data-action="report" data-id="${car().id}">${menuTile('print')}<span class="item-main"><b>Relatório para venda</b><small>PDF com o histórico ${w(car(), 'do carro', 'da moto')}</small></span>${go}</button>` : ''}
     <button class="item" data-action="news">${menuTile('info')}<span class="item-main"><b>Novidades da versão ${NEWS_VER}</b></span>${go}</button>
     <button class="item" data-action="install-help">${menuTile('phone')}<span class="item-main"><b>Instalar no telemóvel</b></span>${go}</button>
     ${canVibrate ? `<button class="item" data-action="haptics">${menuTile('bell')}<span class="item-main"><b>Vibração ao tocar</b></span><em class="pill ${S.settings.haptics === false ? 'gray' : ''}">${S.settings.haptics === false ? 'Desligada' : 'Ligada'}</em></button>` : ''}
@@ -1398,7 +1447,7 @@ function viewProfile() {
     <button class="item" data-action="delete-account">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar conta</b></span>${go}</button>` : ''}
     <button class="item" data-action="wipe">${tile('trash', 'var(--bad)')}<span class="item-main"><b class="bad">Apagar todos os dados</b></span></button>
   </div>
-  <p class="foot">Vitas 5.3.1<br>made by Gonçalo Abreu 🇵🇹</p>`;
+  <p class="foot">Vitas 6.0<br>made by Gonçalo Abreu 🇵🇹</p>`;
 }
 
 // ------------------------------------------------------------------
@@ -1421,7 +1470,7 @@ function bigNumber(c) {
     if (st.avg == null) return ['', elec ? 'Carregamentos' : 'Abastecimentos'];
     return [U.num(st.avg, 1), `${elec ? 'kWh' : 'litros'} aos 100 km${st.estimated ? ' (estimativa)' : ''}`];
   }
-  if (ui.tab === 'maint') { const t = carCosts(c).total; return t > 0 ? [U.num(t, 2), '€ gastos no carro'] : ['', 'Revisões, pneus e reparações']; }
+  if (ui.tab === 'maint') { const t = carCosts(c).total; return t > 0 ? [U.num(t, 2), w(c, '€ gastos no carro', '€ gastos na moto')] : ['', 'Revisões, pneus e reparações']; }
   if (ui.tab === 'rem') {
     const r = remsOf(c)[0];
     if (!r) return ['', 'Nada pendente'];
@@ -1502,6 +1551,13 @@ function renderTabbar() {
   if (!bar.firstChild) {
     bar.innerHTML = Object.entries(TABS).map(([k, t]) => `
       <button class="tab" data-tab="${k}">${tabIcon(k)}<span>${t.label}</span>${k === 'rem' || k === 'profile' ? '<i class="badge" hidden></i>' : ''}</button>`).join('');
+  }
+  // O primeiro separador é o do veículo escolhido: carro ou moto
+  const kind = isMoto(car()) ? 'moto' : 'car', first = bar.querySelector('[data-tab="car"]');
+  if ((first.dataset.kind || 'car') !== kind) {
+    first.dataset.kind = kind;
+    first.querySelector('.tab-ico').outerHTML = tabIcon(kind);
+    first.querySelector('span').textContent = kind === 'moto' ? 'Moto' : 'Carro';
   }
   bar.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.tab === ui.tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
   const due = activeReminders().filter((r) => r.carId === S.activeCarId).filter((r) => (r.dueKm ? remStatus(r).soon : U.daysUntil(r.dueDate) <= 30)).length;
@@ -1800,19 +1856,19 @@ function photoSheet(c) {
   if (!safePhoto(c.photo)) return choosePhoto(c);
   const pick = (id, ic, title, sub = '') => `<button type="button" class="row pick" data-ph="${id}"><span>${menuTile(ic)}<span class="two-l"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></span>${icon('chevronRight', 'sm muted')}</button>`;
   openSheet({
-    title: 'Foto do carro',
+    title: w(c, 'Foto do carro', 'Foto da moto'),
     body: `<div class="photo-big">${carImg(c, '')}</div>
       <div class="group">
         ${pick('new', 'camera', 'Escolher outra foto')}
-        ${pick('lights', 'lamp', 'Marcar os faróis', lightsOf(c) ? 'Já marcados. Toca para corrigir' : 'Para acenderem no modo escuro')}
+        ${pick('lights', 'lamp', w(c, 'Marcar os faróis', 'Marcar o farol'), lightsOf(c) ? w(c, 'Já marcados. Toca para corrigir', 'Já marcado. Toca para corrigir') : w(c, 'Para acenderem no modo escuro', 'Para acender no modo escuro'))}
         ${pick('del', 'trash', 'Remover a foto')}
       </div>
-      <p class="group-foot">Ficam melhor as fotos na horizontal, com o carro inteiro.</p>`,
+      <p class="group-foot">Ficam melhor as fotos na horizontal, ${w(c, 'com o carro inteiro', 'com a moto inteira')}.</p>`,
     onMount: (form) => form.addEventListener('click', (e) => {
       const q = e.target.closest('[data-ph]')?.dataset.ph;
       if (q === 'new') choosePhoto(c);
       if (q === 'lights') lightSheet(c);
-      if (q === 'del' && confirm('Remover a foto deste carro?')) setPhoto(c, { photo: null, photoThumb: null, cut: null, spots: null, shots: null }, 'Foto removida');
+      if (q === 'del' && confirm(w(c, 'Remover a foto deste carro?', 'Remover a foto desta moto?'))) setPhoto(c, { photo: null, photoThumb: null, cut: null, spots: null, shots: null }, 'Foto removida');
     })
   });
 }
@@ -1843,16 +1899,16 @@ async function choosePhoto(c) {
 }
 // Tocar na foto para dizer onde estão os faróis
 function lightSheet(c) {
-  const steps = [['Toca no farol maior', 'O que está mais perto de ti.'], ['Toca no outro farol', 'Se só se vê um, guarda já.']];
+  const steps = isMoto(c) ? [['Toca no farol', 'No sítio onde a luz acende.'], ['Tem dois faróis?', 'Toca no outro. Se só tem um, guarda já.']] : [['Toca no farol maior', 'O que está mais perto de ti.'], ['Toca no outro farol', 'Se só se vê um, guarda já.']];
   let got = [];
   openSheet({
-    title: 'Marcar os faróis',
+    title: w(c, 'Marcar os faróis', 'Marcar o farol'),
     submit: 'Guardar',
     body: `<div class="mark"><b></b><p></p><div class="mark-pic"><img alt="" src="${safePhoto(c.photo)}"><i class="dots"></i></div>
       <div class="mark-btns"><button type="button" class="btn small" data-again>Recomeçar</button></div></div>`,
     onMount: (form) => {
       const draw = () => {
-        const [t, p] = steps[got.length] || ['Estão marcados', 'Toca em Guardar para os veres acender.'];
+        const [t, p] = steps[got.length] || ['Já está', 'Toca em Guardar para ver a luz acender.'];
         form.querySelector('.mark > b').textContent = t;
         form.querySelector('.mark > p').textContent = p;
         form.querySelector('[data-again]').style.visibility = got.length ? '' : 'hidden'; // sem mexer na altura da folha
@@ -1895,20 +1951,43 @@ function firstRegFrom(d) {
   return { firstReg: iso, firstRegNoDay: day == null };
 }
 
-function carForm(existing) {
-  const c = existing || {};
+function carForm(existing, kind0 = '') {
+  const c = existing || { kind: kind0 };
   const isNew = !existing;
   let pic = { photo: c.photo || null, photoThumb: c.photoThumb || null, spots: c.spots || null };
+  let kind = isMoto(c) ? 'moto' : 'carro';
+  const formTitle = () => `${isNew ? (kind === 'moto' ? 'Nova' : 'Novo') : 'Editar'} ${kind}`;
   const photoBlock = () => `<div class="photo-pick">
-      ${carImg(pic, 'photo-prev')}
+      ${carImg({ ...pic, kind }, 'photo-prev')}
       <div class="photo-btns">
         <button type="button" class="btn small" data-photo>${icon('camera')}${pic.photo ? 'Mudar foto' : 'Escolher foto'}</button>
         ${pic.photo ? '<button type="button" class="btn small ghost" data-photo-remove>Remover</button>' : ''}
       </div>
     </div>`;
   openSheet({
-    title: isNew ? 'Novo carro' : 'Editar carro',
+    title: formTitle(),
     onMount: (form) => {
+      // Carro ou moto: muda os campos, os exemplos e o combustível de partida
+      const setKind = (k) => {
+        const el = form.elements;
+        kind = k;
+        el.kind.value = k;
+        form.dataset.kind = k;
+        form.querySelectorAll('[data-kind-set]').forEach((b) => { b.classList.toggle('on', b.dataset.kindSet === k); b.setAttribute('aria-pressed', b.dataset.kindSet === k); });
+        form.querySelector('.sheet-head h2').textContent = formTitle();
+        el.brand.placeholder = k === 'moto' ? 'Ex.: Honda' : 'Ex.: Suzuki';
+        el.model.placeholder = k === 'moto' ? 'Ex.: CB500F' : 'Ex.: Vitara';
+        // as motos são a gasolina ou elétricas (o que já estava escolhido mantém-se)
+        const list = k === 'moto' ? MOTO_ENERGY : CAR_ENERGY, now = el.fuel.value;
+        const keep = existing && now === c.fuel ? now : null;
+        el.fuel.innerHTML = [...new Set([...list, ...(keep ? [keep] : [])])].map((f) => `<option>${f}</option>`).join('');
+        el.fuel.value = keep || (touchedFuel && list.includes(now) ? now : k === 'moto' ? 'Gasolina 95' : 'Gasóleo');
+        el.fuel.dispatchEvent(new Event('change'));
+        if (!pic.photo) form.querySelector('.photo-pick').outerHTML = photoBlock();
+      };
+      let touchedFuel = false;
+      form.elements.fuel.addEventListener('change', (e) => { if (e.isTrusted) touchedFuel = true; });
+      form.addEventListener('click', (e) => { const b = e.target.closest('[data-kind-set]'); if (b && b.dataset.kindSet !== kind) { haptic(); setKind(b.dataset.kindSet); } });
       // Mostra os campos do depósito e/ou da bateria conforme a energia
       const energy = () => {
         const v = form.elements.fuel.value;
@@ -1916,10 +1995,11 @@ function carForm(existing) {
       };
       form.elements.fuel.addEventListener('change', energy);
       energy();
+      setKind(kind);
       // Ficha no cartão do carro: no máximo 4
       form.addEventListener('change', (e) => {
         if (!e.target.name?.startsWith('fact_') || !e.target.checked) return;
-        if (form.querySelectorAll('input[name^="fact_"]:checked').length > FACTS_PHONE) {
+        if ([...form.querySelectorAll('input[name^="fact_"]:checked')].filter((x) => x.offsetParent).length > FACTS_PHONE) {
           e.target.checked = false;
           toast(`Escolhe no máximo ${FACTS_PHONE}`);
         }
@@ -1944,6 +2024,7 @@ function carForm(existing) {
       });
     },
     body:
+      `<div class="seg">${[['carro', 'Carro'], ['moto', 'Moto']].map(([k, l]) => `<button type="button" data-kind-set="${k}" class="${k === kind ? 'on' : ''}" aria-pressed="${k === kind}">${l}</button>`).join('')}</div><input type="hidden" name="kind" value="${kind}">` +
       photoBlock() +
       group(
         row('Marca', text('brand', c.brand, 'Ex.: Suzuki')) +
@@ -1954,9 +2035,9 @@ function carForm(existing) {
         row('Cor', text('color', c.color, 'Opcional')) +
         row('1.ª matrícula (mês e ano)', `<input type="month" name="firstRegMonth" value="${c.firstReg ? c.firstReg.slice(0, 7) : ''}" placeholder="AAAA-MM">`) +
         row('Dia (se souberes)', intIn('firstRegDay', c.firstReg && !c.firstRegNoDay ? +c.firstReg.slice(8, 10) : '', 'Opcional')) +
-        row('Categoria', select('category', CATEGORIES, c.category || 'passageiros')) +
+        `<div class="only-car">${row('Categoria', select('category', CATEGORIES, c.category || 'passageiros'))}</div>` +
         row('Quilómetros atuais', intIn('initialKm', existing ? currentKm(c) || '' : '', 'Opcional')),
-        'Os quilómetros atualizam-se sozinhos sempre que registas um abastecimento, carregamento ou manutenção. A 1.ª matrícula (está no DUA) serve para calcular a inspeção e o mês do IUC, e para mostrar o ano e o mês na faixa amarela da matrícula. Se não souberes o dia, basta o mês.', 'Identificação'
+        'Os quilómetros atualizam-se sozinhos sempre que registas um abastecimento, carregamento ou manutenção. A 1.ª matrícula (está no DUA) serve para calcular os prazos (inspeção dos carros e IUC), e para mostrar o ano e o mês na faixa amarela da matrícula. Se não souberes o dia, basta o mês.', 'Identificação'
       ) +
       group(
         row('Combustível', select('fuel', objFrom(CAR_ENERGY), c.fuel || 'Gasóleo')) +
@@ -1966,9 +2047,8 @@ function carForm(existing) {
         row('Binário (Nm)', intIn('torque', c.torque, 'Opcional')) +
         row('Cilindrada (cm³)', intIn('cc', c.cc, 'Opcional')) +
         row('Caixa', select('gearbox', GEARBOX, c.gearbox || '')) +
-        row('Tração', select('drive', DRIVE, c.drive || '')) +
-        row('Portas', intIn('doors', c.doors, 'Opcional')) +
-        row('Lugares', intIn('seats', c.seats, 'Opcional')) +
+        `<div class="only-car">${row('Tração', select('drive', DRIVE, c.drive || ''))}${row('Portas', intIn('doors', c.doors, 'Opcional'))}${row('Lugares', intIn('seats', c.seats, 'Opcional'))}</div>` +
+        `<div class="only-moto">${row('Transmissão', select('final', FINAL, c.final || ''))}</div>` +
         row('Peso (kg)', intIn('weight', c.weight, 'Opcional')) +
         row('Pneus', text('tyres', c.tyres, 'Opcional')) +
         row('Óleo do motor', text('oil', c.oil, 'Opcional')) +
@@ -1979,8 +2059,8 @@ function carForm(existing) {
       ) +
       (() => {
         const on = chosenFacts(c) || (factsOf(c).length ? factsOf(c) : Object.keys(FACT_KEYS).map((k) => ({ k }))).slice(0, FACTS_PHONE).map((f) => f.k);
-        return group(Object.entries(FACT_KEYS).map(([k, l]) => row(l, toggle(`fact_${k}`, on.includes(k)))).join(''),
-          `Escolhe até ${FACTS_PHONE} para o separador Carro. Só aparecem os que tiverem valor na ficha técnica.`, 'Em destaque no separador Carro');
+        return group(Object.entries(FACT_KEYS).map(([k, l]) => { const h = row(l, toggle(`fact_${k}`, on.includes(k))), o = ['drive', 'seats', 'doors'].includes(k) ? 'car' : k === 'final' ? 'moto' : ''; return o ? `<div class="only-${o}">${h}</div>` : h; }).join(''),
+          `Escolhe até ${FACTS_PHONE} para a primeira página. Só aparecem os que tiverem valor na ficha técnica.`, 'Em destaque na primeira página');
       })() +
       group(
         row('Seguradora', text('insurer', c.insurer, 'Opcional')) +
@@ -2005,22 +2085,24 @@ function carForm(existing) {
           'Os teus amigos só veem o que estiver ligado aqui. Abastecimentos, manutenções, lembretes e seguro nunca são partilhados.', 'Amigos'
         ) + '</div>';
       })() : '') +
-      (isNew ? group(row('Criar lembretes de inspeção e IUC', toggle('autoRem', true)), 'Os carros 100% elétricos estão isentos de IUC, por isso só é criado o lembrete da inspeção.') : ''),
+      (isNew ? `<div class="only-car">${group(row('Criar lembretes de inspeção e IUC', toggle('autoRem', true)), 'Os carros 100% elétricos estão isentos de IUC, por isso só é criado o lembrete da inspeção.')}</div>
+        <div class="only-moto">${group(row('Criar lembrete do IUC', toggle('autoIuc', true)), 'Pagam IUC as motos a partir de 120 cm³, exceto as elétricas e as anteriores a 1992. No continente, as motos não têm inspeção periódica obrigatória.')}</div>` : ''),
     onSubmit: (d, form) => {
-      if (!d.brand.trim() && !d.model.trim()) return invalid(form, 'brand', 'Indica a marca ou o modelo do carro');
+      if (!d.brand.trim() && !d.model.trim()) return invalid(form, 'brand', `Indica a marca ou o modelo ${d.kind === 'moto' ? 'da moto' : 'do carro'}`);
       const n = (v) => U.parseNum(v);
       const fr = firstRegFrom(d);
       if (fr.error) return invalid(form, fr.error[0], fr.error[1]);
       const lastKm = existing ? recordsKm(existing) : 0;
       if (n(d.initialKm) != null && n(d.initialKm) < lastKm)
         return invalid(form, 'initialKm', `O último registo já tem ${U.km(lastKm)}. Os quilómetros não podem ser menos do que isso.`);
+      const moto = d.kind === 'moto';
       const data = {
-        name: existing?.name || '', brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
+        kind: moto ? 'moto' : '', final: moto ? d.final : '', name: existing?.name || '', brand: d.brand.trim(), model: d.model.trim(), version: d.version.trim(),
         plate: U.fmtPlate(d.plate), year: d.year ? parseInt(d.year, 10) : null, color: d.color.trim(),
         fuel: d.fuel, tank: n(d.tank), battery: n(d.battery), range: n(d.range), cc: n(d.cc), hp: n(d.hp), torque: n(d.torque),
-        facts: Object.keys(FACT_KEYS).filter((k) => d[`fact_${k}`]).slice(0, FACTS_PHONE), initialKm: n(d.initialKm),
-        ...firstRegFrom(d), vin: d.vin.trim().toUpperCase(), category: d.category,
-        gearbox: d.gearbox, drive: d.drive, doors: n(d.doors), seats: n(d.seats), weight: n(d.weight),
+        facts: Object.keys(FACT_KEYS).filter((k) => d[`fact_${k}`] && !(moto ? ['drive', 'seats', 'doors'] : ['final']).includes(k)).slice(0, FACTS_PHONE), initialKm: n(d.initialKm),
+        ...firstRegFrom(d), vin: d.vin.trim().toUpperCase(), category: moto ? '' : d.category,
+        gearbox: d.gearbox, drive: moto ? '' : d.drive, doors: moto ? null : n(d.doors), seats: moto ? null : n(d.seats), weight: n(d.weight),
         tyres: d.tyres.trim(), oil: d.oil.trim().toUpperCase(), co2: n(d.co2), euro: d.euro.trim(),
         insurer: d.insurer.trim(), policy: d.policy.trim(), insuranceDate: d.insuranceDate || null,
         insurancePay: d.insurancePay, insuranceCost: n(d.insuranceCost),
@@ -2034,18 +2116,18 @@ function carForm(existing) {
         target = { id: uid(), createdAt: new Date().toISOString(), ...data };
         S.cars.push(target);
         S.activeCarId = target.id;
-        if (form.elements.autoRem?.checked && target.firstReg) {
-          const insp = U.nextInspection(target.firstReg, undefined, target.category);
+        if (form.elements[moto ? 'autoIuc' : 'autoRem']?.checked && target.firstReg) {
+          const insp = moto ? null : U.nextInspection(target.firstReg, undefined, target.category);
           if (insp) {
             const age = (U.fromISO(insp) - U.fromISO(target.firstReg)) / (365.25 * 86400000);
             const yearlyFrom = target.category === 'mercadorias' ? 2 : 8;
             S.reminders.push({ id: uid(), carId: target.id, type: 'inspecao', title: '', dueDate: insp, repeat: age >= yearlyFrom ? 'yearly' : 'biennial', notes: 'Data estimada pela regra dos ligeiros' + (target.firstRegNoDay ? ' (sem o dia da matrícula, foi usado o dia 1)' : '') + '. Confirma no último certificado de inspeção.', done: false });
           }
-          const iuc = isEV(target) ? null : U.nextIUC(target.firstReg); // 100% elétricos estão isentos de IUC
-          if (iuc) S.reminders.push({ id: uid(), carId: target.id, type: 'iuc', title: '', dueDate: iuc, repeat: 'yearly', notes: 'O IUC paga-se durante o mês de aniversário da matrícula (Portal das Finanças).', done: false });
+          const iuc = paysIUC(target) ? U.nextIUC(target.firstReg) : null;
+          if (iuc) S.reminders.push({ id: uid(), carId: target.id, type: 'iuc', title: '', dueDate: iuc, repeat: 'yearly', notes: IUC_NOTE, done: false });
         }
         if (!ui.tabChosen) ui.tab = 'car';
-        toast('Carro adicionado');
+        toast(moto ? 'Moto adicionada' : 'Carro adicionado');
       } else {
         target = existing;
         Object.assign(existing, data, { updatedAt: Date.now() });
@@ -2064,7 +2146,7 @@ function carForm(existing) {
     onDelete: isNew ? null : () => {
       if (isMemberCar(existing)) {
         // não é teu: só sais do carro de família (os registos continuam para os outros)
-        if (!confirm(`Sair do carro de família “${carName(existing)}”? Deixas de o ver e de registar nele.`)) return;
+        if (!confirm(`Sair de “${carName(existing)}”? Deixas de ver os registos e de poder registar.`)) return;
         family.leave(existing.id, sync.state.user.id).catch(() => toast('Sem ligação: tenta mais tarde'));
         for (const k of family.REC_KEYS) S[k] = S[k].filter((x) => x.carId !== existing.id);
         S.cars = S.cars.filter((x) => x.id !== existing.id);
@@ -2130,12 +2212,12 @@ function fuelForm(existing) {
       `<div data-disc="${f.discType || 'none'}">${group(
         `<div class="seg disc-seg">${[['none', 'Sem desconto'], ['perL', '€ por litro'], ['fixed', 'Valor fixo']].map(([k, l]) => `<button type="button" data-disc-set="${k}">${l}</button>`).join('')}</div><div hidden>${select('discType', { none: 'Sem desconto', perL: 'Por litro (€/L)', fixed: 'Valor (€)' }, f.discType || 'none')}</div>` +
         `<div class="only-disc">${row('Valor', dec('discValue', f.discValue, '0,00'))}${row('Onde', select('discWhere', { talao: 'No preço a pagar', cartao: 'Em cartão (ex.: Continente)' }, f.discWhere || 'cartao'))}</div>`,
-        'Ex.: Galp + Continente, 0,25 €/L para o cartão. O desconto entra no custo real do carro.', 'Desconto / parceria'
+        'Ex.: Galp + Continente, 0,25 €/L para o cartão. O desconto entra no custo real ' + w(c, 'do carro', 'da moto') + '.', 'Desconto / parceria'
       )}</div>` +
       group(
         row('Atestei (encheu até cima)', toggle('full', isNew ? true : f.full)) +
         row('Combustível', select('fuelType', objFrom(FUEL_TYPES), fuelType)),
-        'Não importa se o depósito estava na reserva ou a meio: se encheste até cima, ativa. Os litros que entram são o que o carro gastou desde o último atesto. Se só meteste um valor (ex.: 20 €), desativa.'
+        'Não importa se o depósito estava na reserva ou a meio: se encheste até cima, ativa. Os litros que entram são o que se gastou desde o último atesto. Se só meteste um valor (ex.: 20 €), desativa.'
       ) +
       group(
         row('Falta registar o anterior', toggle('missed', f.missed)),
@@ -2270,7 +2352,7 @@ function chargeForm(existing) {
         row('Bateria depois (%)', intIn('socTo', f.socTo, 'Opcional')),
         c.battery
           ? `Com a capacidade da bateria (${U.num(c.battery, 1)} kWh), as percentagens dão um consumo mais exato e preenchem os kWh se não os souberes.`
-          : 'Preenche a capacidade da bateria na ficha do carro para usar as percentagens no cálculo.'
+          : 'Preenche a capacidade da bateria na ficha para usar as percentagens no cálculo.'
       ) +
       group(
         row('Energia (kWh)', dec('liters', f.liters, '0,0')) +
@@ -2281,7 +2363,7 @@ function chargeForm(existing) {
       group(
         row('Carreguei até ao nível habitual', toggle('full', isNew ? true : f.full)) +
         row('Falta registar o anterior', toggle('missed', f.missed)),
-        'Se carregas sempre até ao mesmo nível (ex.: 80% ou 100%), a energia que entra é o que o carro gastou desde o último carregamento. Desativa se ficaste a meio.'
+        'Se carregas sempre até ao mesmo nível (ex.: 80% ou 100%), a energia que entra é o que se gastou desde o último carregamento. Desativa se ficaste a meio.'
       ) +
       group(`<div class="row block">${area('notes', f.notes)}</div>`),
     onMount: (form) => {
@@ -2356,7 +2438,7 @@ function maintForm(existing) {
   const mid = m.id || uid();
   let inv = [...(m.invoices || [])];
   const added = [];
-  const cats = Object.fromEntries(Object.entries(MAINT_CATS).map(([k, v]) => [k, v.label]));
+  const cats = kindOpts(MAINT_CATS, c, m.category);
   const invBlock = () => `<div class="group inv-group" data-inv>
       ${inv.length ? `<div class="inv">${inv.map((x) => `<div class="inv-th" data-path="${U.esc(x.path)}"><img alt="Fatura"><button type="button" class="inv-x" data-inv-del="${U.esc(x.path)}" aria-label="Apagar fatura">×</button></div>`).join('')}</div>` : ''}
       <button type="button" class="row inv-row" data-inv-add>${menuTile('camera')}<span>${inv.length ? 'Adicionar outra fatura' : 'Adicionar foto da fatura'}</span>${icon('plus', 'sm accent-ico')}</button>
@@ -2411,7 +2493,7 @@ function maintForm(existing) {
         row('Oficina', text('shop', m.shop, 'Opcional'))
       ) +
       group(`<div class="row block">${area('notes', m.notes, 'Peças trocadas, garantia, etc.')}</div>`) +
-      `<p class="group-head">Faturas</p>${invBlock()}<p class="group-foot">Guardadas na tua conta, só tu (e a família, no carro de família) as vês.</p>`,
+      `<p class="group-head">Faturas</p>${invBlock()}<p class="group-foot">Guardadas na tua conta, só tu (e a família, ${w(c, 'no carro', 'na moto')} de família) as vês.</p>`,
     onSubmit: (d, form) => {
       const cost = U.parseNum(d.cost);
       if (cost == null) return invalid(form, 'cost', 'Indica o custo (pode ser 0)');
@@ -2453,36 +2535,36 @@ function suggestDue(type, carId) {
   if (!c) return '';
   if (type === 'seguro' && c.insuranceDate) return c.insuranceDate;
   if (!c.firstReg) return '';
-  if (type === 'inspecao') return U.nextInspection(c.firstReg, undefined, c.category) || '';
-  if (type === 'iuc') return U.nextIUC(c.firstReg) || '';
+  if (type === 'inspecao') return isMoto(c) ? '' : U.nextInspection(c.firstReg, undefined, c.category) || '';
+  if (type === 'iuc') return (paysIUC(c) && U.nextIUC(c.firstReg)) || '';
   return '';
 }
 
 function remForm(existing, presetType) {
   const r = existing || {};
   const isNew = !existing;
-  const types = Object.fromEntries(Object.entries(REM_TYPES).map(([k, v]) => [k, v.label]));
   const cars = Object.fromEntries(S.cars.map((c) => [c.id, carName(c)]));
   const carId = r.carId || car()?.id;
-  const type = r.type || presetType || 'inspecao';
+  const c0 = carById(carId), type = r.type || presetType || w(c0, 'inspecao', 'revisao');
+  const types = kindOpts(REM_TYPES, c0, type);
   openSheet({
     title: isNew ? 'Novo lembrete' : 'Editar lembrete',
     body:
       group(
         row('Tipo', select('type', types, type)) +
         row('Título', text('title', r.title, 'Opcional')) +
-        (S.cars.length > 1 ? row('Carro', select('carId', cars, carId)) : `<input type="hidden" name="carId" value="${carId}">`)
+        (S.cars.length > 1 ? row(anyMoto() ? 'Veículo' : 'Carro', select('carId', cars, carId)) : `<input type="hidden" name="carId" value="${carId}">`)
       ) +
-      group(row('Quando', select('mode', { date: 'Numa data', km: 'Aos quilómetros', both: 'O que vier primeiro' }, isNew ? (KM_DEFAULTS[type] ? 'both' : 'date') : remMode(r)))) +
+      group(row('Quando', select('mode', { date: 'Numa data', km: 'Aos quilómetros', both: 'O que vier primeiro' }, isNew ? (kmEvery(type, c0) ? 'both' : 'date') : remMode(r)))) +
       `<div class="only-date">${group(
         row('Data limite', date('dueDate', remMode(r) === 'km' ? '' : r.dueDate || (isNew ? suggestDue(type, carId) : ''))) +
         row('Repetir', select('repeat', REPEATS, r.repeat || 'yearly')),
-        'Para inspeção, IUC e seguro, a data é sugerida a partir dos dados do carro.'
+        w(c0, 'Para inspeção, IUC e seguro, a data é sugerida a partir dos dados do carro.', 'Para o IUC e o seguro, a data é sugerida a partir dos dados da moto. As motos não têm inspeção periódica obrigatória no continente.')
       )}</div>` +
       `<div class="only-km">${group(
         row('Aos km', intIn('dueKm', r.dueKm || '', 'Ex.: 190000')) +
         row('Repetir a cada (km)', intIn('everyKm', r.everyKm || '', 'Opcional')),
-        'Ex.: correia a cada 60 000 km ou 5 anos: escolhe “O que vier primeiro”. A app avisa quando faltarem 1000 km (pelos km dos teus registos) ou quando a data estiver perto.'
+        w(c0, 'Ex.: correia a cada 60 000 km ou 5 anos: escolhe “O que vier primeiro”. A app avisa quando faltarem 1000 km (pelos km dos teus registos) ou quando a data estiver perto.', 'Os intervalos sugeridos são os habituais: confirma no manual da tua moto. A app avisa quando faltarem 1000 km, ou menos se o intervalo for curto.')
       )}</div>` +
       group(`<div class="row block">${area('notes', r.notes)}</div>`),
     onMount: (form) => {
@@ -2504,19 +2586,26 @@ function remForm(existing, presetType) {
       // Sugestão de km para óleo, pneus, correia e revisão
       const kmSug = () => {
         const t = form.elements.type.value;
-        const every = KM_DEFAULTS[t];
         const c = carById(form.elements.carId.value);
+        const every = kmEvery(t, c);
         if (!isNew || !every || !c) return;
         form.elements.mode.value = 'both';
         form.elements.everyKm.value = every;
         form.elements.dueKm.value = (currentKm(c) || 0) + every;
-        form.elements.repeat.value = TIME_DEFAULTS[t] || 'yearly';
-        form.elements.dueDate.value = U.addMonths(U.todayISO(), REPEAT_MONTHS[TIME_DEFAULTS[t] || 'yearly']);
+        form.elements.repeat.value = timeEvery(t, c);
+        form.elements.dueDate.value = U.addMonths(U.todayISO(), REPEAT_MONTHS[timeEvery(t, c)]);
         mode();
       };
       form.elements.mode.addEventListener('change', mode);
       form.elements.type.addEventListener('change', () => { upd(); kmSug(); });
-      form.elements.carId.addEventListener('change', upd);
+      form.elements.carId.addEventListener('change', () => {
+        // entre um carro e uma moto muda a lista de tipos
+        const sel = form.elements.type, c = carById(form.elements.carId.value), opts = kindOpts(REM_TYPES, c);
+        const t = opts[sel.value] ? sel.value : 'revisao';
+        sel.innerHTML = Object.entries(opts).map(([k, l]) => `<option value="${k}">${U.esc(l)}</option>`).join('');
+        sel.value = t;
+        upd(); kmSug();
+      });
       mode();
       if (isNew) kmSug();
     },
@@ -2578,7 +2667,9 @@ function markDone(r) {
     return;
   }
   let next = null;
-  if (r.type === 'inspecao' && c?.firstReg && r.repeat !== 'none')
+  const after = U.toISO(new Date(U.fromISO(r.dueDate).getTime() + 86400000 + 7200000));
+  if (r.type === 'iuc' && r.repeat === 'yearly') next = U.nextIUC(c?.firstReg || `2000-${r.dueDate.slice(5)}`, after);
+  else if (r.type === 'inspecao' && !isMoto(c) && c?.firstReg && r.repeat !== 'none')
     next = U.nextInspection(c.firstReg, U.toISO(new Date(U.fromISO(r.dueDate).getTime() + 86400000)), c.category);
   else if (REPEAT_MONTHS[r.repeat]) next = U.addMonths(r.dueDate, REPEAT_MONTHS[r.repeat]);
 
@@ -2597,7 +2688,7 @@ function markDone(r) {
 
 function carPicker() {
   scene.setMenu(S.cars.map((c) => `<button type="button" role="menuitem" data-pick="${c.id}">${carImg(c, 'pick-img')}<span>${U.esc(carName(c))}</span>${c.id === car()?.id ? icon('check', 'tick') : ''}</button>`).join('')
-    + `<button type="button" role="menuitem" data-manage>${menuTile('car')}<span>Gerir carros</span></button>`, { rows: S.cars.length + 1, at: 'who', w: 290 });
+    + `<button type="button" role="menuitem" data-manage>${menuTile(anyMoto() ? 'gear' : 'car')}<span>${anyMoto() ? 'Gerir carros e motos' : 'Gerir carros'}</span></button>`, { rows: S.cars.length + 1, at: 'who', w: 290 });
   menuFocus();
 }
 
@@ -2606,7 +2697,7 @@ function expenseForm(existing) {
   const c = existing ? carById(existing.carId) || car() : car();
   const x = existing || {};
   const isNew = !existing;
-  const cats = Object.fromEntries(Object.entries(EXP_CATS).map(([k, v]) => [k, v.label]));
+  const cats = kindOpts(EXP_CATS, c, x.category);
   openSheet({
     title: isNew ? 'Outra despesa' : 'Editar despesa',
     body:
@@ -2935,7 +3026,7 @@ function buildShared(c, all = false, opts = null) {
   if (!sh.on || (!all && isMemberCar(c))) return null;
   const d = {
     name: carName(c), brand: c.brand || '', model: c.model || '', version: c.version || '',
-    year: c.year || null, fuel: c.fuel || ''
+    year: c.year || null, fuel: c.fuel || '', ...(isMoto(c) ? { kind: 'moto' } : {})
   };
   if (sh.photo && c.photo) d.photo = safePhoto(c.photoThumb) || c.photo;
   if (sh.plate && c.plate) {
@@ -2953,6 +3044,7 @@ function buildShared(c, all = false, opts = null) {
       'Depósito': c.tank && usesFuel(c) ? `${U.num(c.tank, 0)} L` : '',
       'Bateria': c.battery && usesElec(c) ? `${U.num(c.battery, 1)} kWh` : '',
       'Autonomia': c.range && usesElec(c) ? `${U.num(c.range, 0)} km` : '',
+      'Transmissão': isMoto(c) && c.final ? FINAL[c.final] : '',
       'Portas': c.doors || '', 'Lugares': c.seats || '',
       'Peso': c.weight ? `${U.num(c.weight, 0)} kg` : '',
       'Pneus': c.tyres || '', 'Cor': c.color || ''
@@ -3043,7 +3135,7 @@ function reportSheet(c) {
       row('Custos das manutenções', toggle('costs', true)) +
       row('Consumo médio', toggle('cons', true)) +
       row('N.º de quadro (VIN)', toggle('vin', !!c.vin)) +
-      row('Foto do carro', toggle('photo', !!safePhoto(c.photo))),
+      row(w(c, 'Foto do carro', 'Foto da moto'), toggle('photo', !!safePhoto(c.photo))),
       'Abre a janela de impressão: escolhe <b>Guardar como PDF</b> (no iPhone: Partilhar → Imprimir, ou afasta os dedos na pré-visualização e partilha).') ,
     onSubmit: (d) => { printReport(c, { costs: !!d.costs, cons: !!d.cons, vin: !!d.vin, photo: !!d.photo }); }
   });
@@ -3061,7 +3153,7 @@ function printReport(c, o) {
     ['Matrícula', c.plate], ['1.ª matrícula', c.firstReg ? `${MESES_NOME[+c.firstReg.slice(5, 7) - 1]} de ${c.firstReg.slice(0, 4)}` : ''],
     ['Ano', c.year], ['Versão', c.version], ['Quilómetros', currentKm(c) ? U.km(currentKm(c)) : ''], [usesElec(c) ? 'Energia' : 'Combustível', isEV(c) ? 'Eletricidade' : c.fuel],
     ['Cilindrada', c.cc ? `${U.num(c.cc, 0)} cm³` : ''], ['Potência', c.hp ? `${U.num(c.hp, 0)} cv` : ''], ['Binário', c.torque ? `${U.num(c.torque, 0)} Nm` : ''],
-    ['Caixa', c.gearbox ? GEARBOX[c.gearbox] : ''], ['Tração', c.drive ? DRIVE[c.drive] : ''], ['Cor', c.color], ['Lugares', c.seats],
+    ['Caixa', c.gearbox ? GEARBOX[c.gearbox] : ''], ['Tração', c.drive ? DRIVE[c.drive] : ''], ['Transmissão', isMoto(c) && c.final ? FINAL[c.final] : ''], ['Cor', c.color], ['Lugares', c.seats],
     ['Norma Euro', c.euro], ['N.º de quadro', o.vin ? c.vin : '']
   ].filter(([, v]) => v);
   const cons = o.cons ? [usesFuel(c) && stF.avg ? `${U.num(stF.avg, 1)} L/100 km` : '', usesElec(c) && stE.avg ? `${U.num(stE.avg, 1)} kWh/100 km` : ''].filter(Boolean).join(' · ') : '';
@@ -3083,7 +3175,7 @@ function printReport(c, o) {
         <td>${e(m.desc || MAINT_CATS[m.category]?.label || '')}${m.notes ? `<br><small>${e(m.notes)}</small>` : ''}</td><td>${e(m.shop || '')}</td>${o.costs ? `<td class="r">${U.eur(m.cost)}</td>` : ''}</tr>`).join('')}</tbody></table>`
       : '<p class="rp-none">Sem manutenções registadas.</p>'}
     ${insp.length ? `<h2>Inspeções feitas</h2><p>${insp.map((r) => dd(r.doneAt)).join(' · ')}</p>` : ''}
-    <footer class="rp-foot">Dados introduzidos pelo dono do carro na app Vitas.</footer>
+    <footer class="rp-foot">Dados introduzidos pelo dono ${w(c, 'do carro', 'da moto')} na app Vitas.</footer>
   </div>`;
   let box = document.getElementById('print');
   if (!box) { box = document.createElement('div'); box.id = 'print'; document.body.appendChild(box); }
@@ -3098,7 +3190,7 @@ function shareRow(c) {
   if (!sync.configured()) return '';
   const on = shareOf(c).on;
   const fam = c.family;
-  const famSub = !fam ? 'Partilha com edição: tu e a família registam no mesmo carro.'
+  const famSub = !fam ? `Partilha com edição: tu e a família registam ${w(c, 'no mesmo carro', 'na mesma moto')}.`
     : fam.role === 'member' ? 'És membro: o que registares aqui fica para todos.' : 'Partilhado com edição. Toca para gerir quem pode registar.';
   return `${sec('Amigos e família')}
     <div class="list">
@@ -3106,7 +3198,7 @@ function shareRow(c) {
       <span class="item-main"><b>Partilhar com amigos</b><small class="wrap">${shareSummary(c)}</small></span>
       <em class="pill ${on ? '' : 'gray'}">${on ? 'Ligado' : 'Desligado'}</em></button>`}
     <button class="item" data-action="family-car" data-id="${c.id}">${menuTile('users')}
-      <span class="item-main"><b>Carro de família</b><small class="wrap">${famSub}</small></span>
+      <span class="item-main"><b>${w(c, 'Carro', 'Moto')} de família</b><small class="wrap">${famSub}</small></span>
       <em class="pill ${fam ? '' : 'gray'}">${fam ? (fam.role === 'member' ? 'Membro' : 'Ligado') : 'Desligado'}</em></button>
     </div>`;
 }
@@ -3115,42 +3207,42 @@ function shareRow(c) {
 async function familySheet(c) {
   if (!loggedIn()) { toast('Cria conta ou entra para partilhares com a família'); return; }
   const uid = sync.state.user.id;
-  openSheet({ title: 'Carro de família', body: '<div class="center"><div class="spinner"></div></div>', submit: '' });
+  openSheet({ title: w(c, 'Carro de família', 'Moto de família'), body: '<div class="center"><div class="spinner"></div></div>', submit: '' });
   const seq = sheetSeq;
   let friends, current = [];
   try {
     friends = (await social.listFriendships(uid)).filter((f) => f.status === 'accepted');
     if (c.family?.role === 'owner') current = await family.members(c.id);
   } catch (e) {
-    if (seq === sheetSeq) openSheet({ title: 'Carro de família', body: `<div class="card note">${icon('info', 'muted')}<p>${U.esc(authError(e))}</p></div>`, still: true, submit: '' });
+    if (seq === sheetSeq) openSheet({ title: w(c, 'Carro de família', 'Moto de família'), body: `<div class="card note">${icon('info', 'muted')}<p>${U.esc(authError(e))}</p></div>`, still: true, submit: '' });
     return;
   }
   if (seq !== sheetSeq || !$('#sheet').classList.contains('open')) return;
   const nameOf = (id) => { const f = friends.find((x) => x.otherId === id); return f ? (f.other.display_name || '@' + f.other.username) : 'Outra pessoa'; };
   if (isMemberCar(c)) {
     openSheet({
-      title: 'Carro de família', still: true, submit: 'Sair deste carro',
-      body: `<div class="card note">${icon('users', 'muted')}<p>Este carro é de <b>${U.esc(nameOf(c.family.owner))}</b>. Tu e os outros membros podem registar abastecimentos, manutenções, despesas e lembretes, e todos veem tudo.</p></div>
-        <p class="group-foot">Se saíres, deixas de ver o carro neste telemóvel. Os registos continuam para os outros.</p>`,
+      title: w(c, 'Carro de família', 'Moto de família'), still: true, submit: w(c, 'Sair deste carro', 'Sair desta moto'),
+      body: `<div class="card note">${icon('users', 'muted')}<p>${w(c, 'Este carro', 'Esta moto')} é de <b>${U.esc(nameOf(c.family.owner))}</b>. Tu e os outros membros podem registar abastecimentos, manutenções, despesas e lembretes, e todos veem tudo.</p></div>
+        <p class="group-foot">Se saíres, deixas de ver ${w(c, 'o carro', 'a moto')} neste telemóvel. Os registos continuam para os outros.</p>`,
       onSubmit: () => {
-        if (!confirm('Sair deste carro de família?')) return false;
+        if (!confirm(w(c, 'Sair deste carro de família?', 'Sair desta moto de família?'))) return false;
         family.leave(c.id, uid).then(() => scheduleFamily(0)).catch(() => toast('Sem ligação: tenta mais tarde'));
         for (const k of family.REC_KEYS) S[k] = S[k].filter((x) => x.carId !== c.id);
         S.cars = S.cars.filter((x) => x.id !== c.id);
         if (S.activeCarId === c.id) S.activeCarId = S.cars[0]?.id || null;
         commit();
-        toast('Saíste do carro');
+        toast(w(c, 'Saíste do carro', 'Saíste da moto'));
       }
     });
     return;
   }
   const body = friends.length
     ? group(friends.map((f) => row(U.esc(f.other.display_name || '@' + f.other.username), toggle(`m_${f.otherId}`, current.includes(f.otherId)))).join(''),
-      'Quem escolheres vê este carro na app e pode registar nele (abastecimentos, manutenções, despesas e lembretes). Para tirar o acesso, desliga a pessoa.', 'Quem pode registar')
+      'Quem escolheres vê ' + w(c, 'este carro', 'esta moto') + ' na app e pode registar nele (abastecimentos, manutenções, despesas e lembretes). Para tirar o acesso, desliga a pessoa.', 'Quem pode registar')
     : `<div class="card note">${icon('info', 'muted')}<p>Ainda não tens amigos na Vitas. Adiciona primeiro a pessoa em <b>Perfil → Amigos</b>, e depois volta aqui.</p></div>`;
   openSheet({
-    title: 'Carro de família', still: true, submit: friends.length ? 'Guardar' : '',
-    body: `<div class="card note">${icon('users', 'muted')}<p>Com o carro de família, tu e quem escolheres registam no <b>mesmo carro</b>. Ideal para o carro que se usa em casa.</p></div>` + body,
+    title: w(c, 'Carro de família', 'Moto de família'), still: true, submit: friends.length ? 'Guardar' : '',
+    body: `<div class="card note">${icon('users', 'muted')}<p>Tu e quem escolheres registam ${w(c, 'no <b>mesmo carro</b>', 'na <b>mesma moto</b>')}. Ideal para o que se partilha em casa.</p></div>` + body,
     onSubmit: !friends.length ? null : (d) => {
       const ids = friends.map((f) => f.otherId).filter((id) => d[`m_${id}`]);
       (async () => {
@@ -3158,7 +3250,7 @@ async function familySheet(c) {
           if (!ids.length) {
             if (c.family) await family.unshare(c.id);
             delete c.family;
-            toast('O carro deixou de ser de família');
+            toast(w(c, 'O carro deixou de ser de família', 'A moto deixou de ser de família'));
           } else {
             c.updatedAt = c.updatedAt || Date.now();
             await family.share(S, uid, c.id, ids);
@@ -3461,7 +3553,7 @@ function compareSheet(f, cars, idx, mineId = S.activeCarId) {
   }).join('');
   const name = p.display_name || '@' + p.username;
   const pick = S.cars.length > 1
-    ? `<div class="group">${row('O meu carro', `<select name="mine">${S.cars.map((c) => `<option value="${c.id}" ${c.id === meCar.id ? 'selected' : ''}>${U.esc(carName(c))}</option>`).join('')}</select>`)}</div>` : '';
+    ? `<div class="group">${row(anyMoto() ? 'O meu' : 'O meu carro', `<select name="mine">${S.cars.map((c) => `<option value="${c.id}" ${c.id === meCar.id ? 'selected' : ''}>${U.esc(carName(c))}</option>`).join('')}</select>`)}</div>` : '';
   openSheet({
     title: 'Comparar',
     still: true,
@@ -3471,7 +3563,7 @@ function compareSheet(f, cars, idx, mineId = S.activeCarId) {
         <div class="cmp-head">
           <div>${carImg(meCar, 'cmp-img')}<b>${U.esc(carName(meCar))}</b><small>Tu</small></div>
           <span class="cmp-vs">vs</span>
-          <div>${carImg({ photo: them.photo }, 'cmp-img')}<b>${U.esc(carName(them))}</b><small>${U.esc(name)}</small></div>
+          <div>${carImg({ photo: them.photo, kind: them.kind }, 'cmp-img')}<b>${U.esc(carName(them))}</b><small>${U.esc(name)}</small></div>
         </div>
         ${wins + losses ? `<p class="cmp-score">${wins > losses ? `O teu ganha em <b>${wins}</b> de ${wins + losses}` : wins < losses ? `O de ${U.esc(name)} ganha em <b>${losses}</b> de ${wins + losses}` : `Empate: <b>${wins}</b> para cada um`}</p>` : ''}
         ${body || '<p class="hint wide">Ainda não há dados para comparar.</p>'}
@@ -3496,7 +3588,7 @@ function renderFriendCars(f, cars, still = false) {
       : '';
     return `<div class="card friend-car">
       <div class="car-hero">
-        ${carImg({ photo: d.photo }, 'car-hero-img')}
+        ${carImg({ photo: d.photo, kind: d.kind }, 'car-hero-img')}
         <div class="car-hero-main"><h2>${U.esc(carName(d))}</h2>
           ${d.version || d.year ? `<small>${U.esc([d.version, d.year].filter(Boolean).join(', '))}</small>` : ''}
           ${plate(d.plate, /^\d{4}-\d{2}$/.test(d.plateDate || '') ? `${d.plateDate}-01` : null)}</div>
@@ -3596,10 +3688,11 @@ function recapData(year) {
 }
 
 // Novidades da versão: aparece uma vez; depois de aberto ou fechado não volta
-const NEWS_VER = '5.3';
+const NEWS_VER = '6.0';
 const NEWS = [
-  ['fuel', 'Postos a um toque', 'Ao registar um abastecimento, os postos onde vais mais vezes já lá estão para escolher.'],
-  ['shield', 'Política de privacidade corrigida', 'Explica agora quem vê um carro de família e onde ficam as fotos das faturas. O que a app guarda não mudou.']
+  ['moto', 'Motos', 'Junta a tua moto em Perfil. Tem campos, intervalos e consumos próprios, e não cria lembrete de inspeção.'],
+  ['chain', 'Corrente, kit e válvulas', 'Lembretes novos para as motos, por quilómetros ou por data.'],
+  ['doc', 'O IUC mudou de data', 'Em 2027 paga-se em outubro e a partir de 2028 em abril, já não no mês da matrícula. Acertámos os lembretes que a app tinha calculado.']
 ];
 function newsBanner() {
   if (!S.cars.length || S.settings.newsSeen === NEWS_VER) return '';
@@ -3632,7 +3725,7 @@ function recapSheet(year = recapYear() || new Date().getFullYear()) {
   const big = (v, unit = '') => `<div class="recap-big">${v}${unit ? `<span>${unit}</span>` : ''}</div>`;
   const slides = [
     slide('g1', `<small>O teu ano</small><h3>${year} na Vitas</h3>
-      ${big(U.eur(r.total))}<p>gastos no total com ${S.cars.length > 1 ? 'os teus carros' : 'o teu carro'}.</p>
+      ${big(U.eur(r.total))}<p>gastos no total com ${S.cars.length > 1 ? (anyMoto() ? 'os teus veículos' : 'os teus carros') : w(S.cars[0], 'o teu carro', 'a tua moto')}.</p>
       <p class="recap-hint">Desliza para o lado →</p>`),
     r.km ? slide('g2', `<small>Estrada feita</small>${big(U.num(r.km, 0), 'km')}
       <p>${r.km >= 40075 ? 'Mais do que uma volta à Terra!' : `Dava para ir e voltar de Lisboa a Paris ${U.num(r.km / 3480, 1)} vezes.`}</p>
@@ -3651,7 +3744,7 @@ function recapSheet(year = recapYear() || new Date().getFullYear()) {
     r.fav || r.topMonth ? slide('g7', `<small>Curiosidades</small>
       ${r.fav ? `<p>O teu posto favorito foi <b>${U.esc(r.fav[0])}</b>, com ${r.fav[1]} visita${r.fav[1] === 1 ? '' : 's'}.</p>` : ''}
       ${r.topMonth ? `<p>O mês mais caro foi <b>${MESES_NOME[+r.topMonth[0] - 1]}</b>, com ${U.eur(r.topMonth[1])}.</p>` : ''}`) : '',
-    r.perCar.length > 1 ? slide('g2', `<small>Por carro</small>
+    r.perCar.length > 1 ? slide('g2', `<small>${anyMoto() ? 'Por veículo' : 'Por carro'}</small>
       ${r.perCar.map((x) => `<div class="recap-row"><b>${U.esc(carName(x.c))}</b><span>${U.eur(x.spent)}${x.km ? `, ${U.num(x.km, 0)} km` : ''}</span></div>`).join('')}`) : '',
     slide('g8', `<small>${year} acabou</small><h3>Boa estrada em ${year + 1}!</h3>
       <p>Continua a registar os abastecimentos para o recap do próximo ano ficar ainda melhor.</p>
@@ -3807,7 +3900,7 @@ async function exportCSV() {
   const n = (v, d = 2) => (v == null || v === '' || isNaN(+v) ? '' : (+v).toFixed(d).replace('.', ','));
   const dt = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
   const q = (v) => { const t = String(v ?? ''); return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const rows = [['Tipo', 'Carro', 'Matrícula', 'Data', 'Km', 'Categoria', 'Descrição / Posto', 'Quantidade', 'Unidade', 'Preço unitário (€)', 'Total (€)', 'Notas']];
+  const rows = [['Tipo', 'Veículo', 'Matrícula', 'Data', 'Km', 'Categoria', 'Descrição / Posto', 'Quantidade', 'Unidade', 'Preço unitário (€)', 'Total (€)', 'Notas']];
   for (const c of S.cars) {
     const base = [carName(c), c.plate || ''];
     for (const f of fuelOf(c.id)) {
@@ -3924,11 +4017,11 @@ function toast(msg, ok) {
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const actions = {
   goto: (el) => goto(el.dataset.tab),
-  'add-car': () => carForm(),
+  'add-car': (el) => carForm(null, el.dataset.kind),
   'edit-car': (el) => carForm(carById(el.dataset.id)),
   'car-photo': (el) => photoSheet(carById(el.dataset.id)),
   'mark-car': (el) => lightSheet(carById(el.dataset.id)),
-  'mark-hide': (el) => { S.settings.noMark = [...(S.settings.noMark || []), el.dataset.id]; save(S); render(); toast('Podes marcar mais tarde, em Foto do carro'); },
+  'mark-hide': (el) => { S.settings.noMark = [...(S.settings.noMark || []), el.dataset.id]; save(S); render(); toast('Podes marcar mais tarde, em ' + w(carById(el.dataset.id), 'Foto do carro', 'Foto da moto')); },
   theme: (el) => { S.settings.theme = el.dataset.mode; S.settings.themeBy = 'profile'; save(S); render(); },
   'select-car': (el) => { S.activeCarId = el.dataset.id; ui.tab = 'car'; ui.tabChosen = true; enterMotion(); commit(); },
   'add-fuel': () => fuelForm(),
@@ -4042,7 +4135,7 @@ $('#lampBtn').addEventListener('click', () => {
   save(S);
   render();
   const c = car();
-  if (dark && ui.tab === 'car' && safePhoto(c?.photo) && !lightsOf(c) && !ui.lampTold && screenMode() === 'app') { ui.lampTold = true; toast('Marca os faróis em Foto do carro para os veres acender'); }
+  if (dark && ui.tab === 'car' && safePhoto(c?.photo) && !lightsOf(c) && !ui.lampTold && screenMode() === 'app') { ui.lampTold = true; toast(w(c, 'Marca os faróis em Foto do carro para os veres acender', 'Marca o farol em Foto da moto para o veres acender')); }
 });
 // Fora do menu do + (ou Escape): fecha
 document.addEventListener('click', (e) => { if (scene.menuOpen && !e.target.closest('#menu, #addBtn, #carChip')) scene.setMenu(null); });
@@ -4107,6 +4200,7 @@ window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 
 // Alinha os km guardados no carro com os registos (dados antigos)
 S.cars.forEach((c) => bumpKm(c, recordsKm(c)));
+if (fixIUC()) { save(S); sync.markDirty(); }
 // Recortes e fotos por separador (5.0 e 5.1) acabaram: fica a foto normal, com a miniatura refeita
 S.cars.filter((c) => (c.cut || c.shots) && !isMemberCar(c) && safePhoto(c.photo)).forEach(async (c) => {
   try {

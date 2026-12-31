@@ -9,6 +9,9 @@ const P = {
   wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2l-5.7 5.7a1.8 1.8 0 0 0 2.6 2.6l5.7-5.7a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.3-.5-.5-2.3z"/>',
   bell: '<path d="M6 9a6 6 0 1 1 12 0c0 6.5 3 8 3 8H3s3-1.5 3-8M10 20.5a2 2 0 0 0 4 0"/>',
   car: '<path d="M3 16v-4l2-5a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 7l2 5v4a1 1 0 0 1-1 1h-1M5 17H4a1 1 0 0 1-1-1M9 17h6M3.5 12h17"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
+  moto: '<circle cx="5.2" cy="16.4" r="3.4"/><circle cx="18.8" cy="16.4" r="3.4"/><path d="M15.200 6.500h-2.400M15.200 6.500l3.600 9.900"/><path d="M2.800 10.200h5.700c1 0 1.500.6 2 1.300.8-1.700 2-2.300 3.600-2.300h2l1 2.600c-1.600.6-2.600 1.900-2.900 4.600H9.600c0-2.800-1.700-4.600-4.400-4.600z"/>',
+  chain: '<rect x="2.5" y="8.500" width="9" height="7" rx="3.500"/><rect x="12.500" y="8.500" width="9" height="7" rx="3.500"/><path d="M8 12h8"/>',
+  helmet: '<path d="M20.500 14.500A8.500 8.500 0 1 0 3.500 13v3.500a2 2 0 0 0 2 2h6l1.500-3h7.500z"/><path d="M20 10.500h-6.500a2 2 0 0 0-2 2v.5a2.500 2.500 0 0 0 2.500 2.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   chevronDown: '<path d="M7 10l5 5 5-5"/>',
   chevronRight: '<path d="M10 7l5 5-5 5"/>',
@@ -60,6 +63,9 @@ export const icon = (name, cls = '') =>
 // carro (anda e as rodas giram), bomba (cai uma gota), chave (aperta),
 // sino (toca) e perfil (acena com a cabeça).
 const TAB = {
+  moto: '<g class="a-body"><path d="M15.200 6.500h-2.400M15.200 6.500l3.600 9.900"/><path d="M2.800 10.200h5.700c1 0 1.500.6 2 1.300.8-1.700 2-2.300 3.600-2.300h2l1 2.600c-1.600.6-2.600 1.900-2.900 4.600H9.600c0-2.800-1.700-4.600-4.400-4.600z"/></g>' +
+    '<g class="a-wheel"><circle cx="5.2" cy="16.4" r="3.4"/><path d="M5.2 14.900v3"/></g>' +
+    '<g class="a-wheel"><circle cx="18.8" cy="16.4" r="3.4"/><path d="M18.8 14.900v3"/></g>',
   car: '<g class="a-body"><path d="M3 16v-4l2-5a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 7l2 5v4a1 1 0 0 1-1 1h-1M5 17H4a1 1 0 0 1-1-1M9 17h6M3.5 12h17"/></g>' +
     '<g class="a-wheel"><circle cx="7" cy="17" r="2"/><path d="M7 15.6v2.8"/></g>' +
     '<g class="a-wheel"><circle cx="17" cy="17" r="2"/><path d="M17 15.6v2.8"/></g>',

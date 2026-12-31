@@ -287,7 +287,7 @@ p b { color: var(--ink); font-weight: 600; }
 .welcome .group, .welcome .seg { background: var(--fill); }
 .group-head { margin: 22px 16px -4px; font-size: 16px; font-weight: 600; color: var(--ink); } .group-foot { margin: 8px 16px 0; font-size: 14px; line-height: 1.36; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 16px; position: relative; width: 100%; }
-.row + .row::before, .group .only-fuel > .row::before, .group .only-elec > .row::before, .group .only-disc > .row::before, .group > div + .row::before, .share-opts > .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--sep); }
+.row + .row::before, .group .only-fuel > .row::before, .group .only-elec > .row::before, .group .only-disc > .row::before, .group .only-car > .row::before, .group .only-moto > .row::before, .group > div + .row::before, .share-opts > .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--sep); }
 .row > span { white-space: nowrap; } .row.err > span { color: var(--bad); }
 .row input:not(.switch), .row select { flex: 1; text-align: right; border: 0; background: none; outline: 0; font-size: 16px; padding: 8px 0; }
 .row input::placeholder, .row textarea::placeholder { color: var(--muted); opacity: .7; }
@@ -306,7 +306,7 @@ p b { color: var(--ink); font-weight: 600; }
 .steps { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 8px; }
 .steps li { counter-increment: s; position: relative; padding: 14px 14px 14px 54px; background: var(--group); border-radius: 22px; } .steps li::before { content: counter(s); position: absolute; left: 14px; top: 13px; width: 26px; height: 26px; border-radius: 13px; background: var(--ink); color: var(--inv); font-weight: 700; font-size: 14px; display: grid; place-items: center; }
 .steps small { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
-form[data-energy="fuel"] .only-elec, form[data-energy="elec"] .only-fuel, form[data-mode="date"] .only-km, form[data-mode="km"] .only-date, [data-disc="none"] .only-disc, .share-box[data-share="off"] .share-opts, .own-box[data-own="off"] .own-opts { display: none; }
+form[data-kind="carro"] .only-moto, form[data-kind="moto"] .only-car, form[data-energy="fuel"] .only-elec, form[data-energy="elec"] .only-fuel, form[data-mode="date"] .only-km, form[data-mode="km"] .only-date, [data-disc="none"] .only-disc, .share-box[data-share="off"] .share-opts, .own-box[data-own="off"] .own-opts { display: none; }
 
 /* Abastecimento: total em grande e campos lado a lado */
 .live-total { text-align: center; padding: 6px 0 4px; } .live-total b { display: block; font-size: 64px; line-height: 1.02; font-weight: 800; letter-spacing: -3px; } .live-total small { color: var(--muted); }
